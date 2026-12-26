@@ -153,5 +153,9 @@ public final class HyperIslandCoexistenceTest {
         );
         assertTrue(idleOn.visible);
         assertEquals(IslandModels.IslandSlot.IDLE, idleOn.primarySlot);
+
+        // hasPendingContent differentiates waiting media from empty idle during yield
+        assertTrue(fsm.hasPendingContent(new IslandModels.IslandInput(media, null, null, null, false), IslandModels.HyperMode.AUTO_YIELD, 5000L));
+        assertFalse(fsm.hasPendingContent(new IslandModels.IslandInput(null, null, null, null, false), IslandModels.HyperMode.AUTO_YIELD, 5000L));
     }
 }

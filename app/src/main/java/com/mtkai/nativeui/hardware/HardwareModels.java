@@ -238,6 +238,7 @@ public final class HardwareModels {
     public static final class BatteryThermalStatus {
         public final int levelPct;
         public final boolean charging;
+        public final boolean pluggedIn;
         public final float batteryTempC;
         public final float watts;
         public final int currentMa;
@@ -254,8 +255,22 @@ public final class HardwareModels {
                 float voltageV,
                 float cpuPeakTempC,
                 float socTempC) {
+            this(levelPct, charging, charging, batteryTempC, watts, currentMa, voltageV, cpuPeakTempC, socTempC);
+        }
+
+        public BatteryThermalStatus(
+                int levelPct,
+                boolean charging,
+                boolean pluggedIn,
+                float batteryTempC,
+                float watts,
+                int currentMa,
+                float voltageV,
+                float cpuPeakTempC,
+                float socTempC) {
             this.levelPct = levelPct;
             this.charging = charging;
+            this.pluggedIn = pluggedIn || charging;
             this.batteryTempC = batteryTempC;
             this.watts = watts;
             this.currentMa = currentMa;

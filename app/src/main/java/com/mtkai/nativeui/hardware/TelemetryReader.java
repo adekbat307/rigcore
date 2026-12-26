@@ -29,6 +29,7 @@ public final class TelemetryReader {
     private volatile String prevProcStat = "";
     private volatile String cachedThermalReadCmd;
     private volatile boolean thermalDiscovered = false;
+    private volatile long lastThermalAttemptMs = 0L;
 
     public TelemetryReader(Context ctx, ShellExecutor shell) {
         this.appContext = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
@@ -63,9 +64,17 @@ public final class TelemetryReader {
         if (thermalDiscovered) {
             return;
         }
-        thermalDiscovered = true;
+        long now = System.currentTimeMillis();
+        if (now - lastThermalAttemptMs < 10_000L) {
+            return;
+        }
+        lastThermalAttemptMs = now;
         ShellExecutor.ExecResult res = shell.exec(DISCOVER_THERMAL_CMD, 2000L);
-        if (!res.isSuccess() || res.stdout.isEmpty()) {
+        if (!res.isSuccess()) {
+            return;
+        }
+        thermalDiscovered = true;
+        if (res.stdout.isEmpty()) {
             cachedThermalReadCmd = "";
             return;
         }
@@ -94,12 +103,15 @@ public final class TelemetryReader {
                 + "echo '===GPU==='; if [ -r /proc/gpufreqv2/gpufreq_status ]; then grep -m1 'Index:' /proc/gpufreqv2/gpufreq_status 2>/dev/null; else cat /sys/class/devfreq/*mali*/cur_freq /sys/class/devfreq/*kgsl*/cur_freq 2>/dev/null | head -n 1; fi; "
                 + "echo '===GPUUTIL==='; cat /sys/kernel/ged/hal/gpu_utilization 2>/dev/null; "
                 + "echo '===FPS==='; cat /sys/kernel/fpsgo/fstb/fpsgo_status 2>/dev/null; "
-                + "echo '===BAT==='; printf '%s|%s|%s|%s|%s\\n' "
+                + "echo '===BAT==='; "
+                + "plg=0; for p in /sys/class/power_supply/usb/online /sys/class/power_supply/ac/online /sys/class/power_supply/wireless/online; do [ \"$(cat \"$p\" 2>/dev/null)\" = '1' ] && plg=1; done; "
+                + "printf '%s|%s|%s|%s|%s|%s\\n' "
                 + "\"$(cat /sys/class/power_supply/battery/status 2>/dev/null)\" "
                 + "\"$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)\" "
                 + "\"$(cat /sys/class/power_supply/battery/temp 2>/dev/null)\" "
                 + "\"$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)\" "
-                + "\"$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\"; "
+                + "\"$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\" "
+                + "\"$plg\"; "
                 + "echo '===THM==='; " + thm + "; "
                 + "echo '===MEM==='; head -n 4 /proc/meminfo 2>/dev/null";
     }
@@ -109,6 +121,7 @@ public final class TelemetryReader {
         Intent batteryIntent = appContext.registerReceiver(null, filter);
         int level = 0;
         boolean charging = false;
+        boolean pluggedIn = false;
         float tempC = 0f;
         float voltageV = 0f;
         if (batteryIntent != null) {
@@ -120,6 +133,7 @@ public final class TelemetryReader {
             int status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                     || status == BatteryManager.BATTERY_STATUS_FULL;
+            pluggedIn = charging || batteryIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
             int rawTemp = batteryIntent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
             tempC = rawTemp / 10.0f;
             int rawVoltMv = batteryIntent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
@@ -131,7 +145,7 @@ public final class TelemetryReader {
         if (bm != null) {
             long ua = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
             if (ua != Long.MIN_VALUE && ua != 0L) {
-                double ampsAbs = Math.abs(ua) > 25_000L ? (Math.abs(ua) / 1_000_000.0) : (Math.abs(ua) / 1000.0);
+                double ampsAbs = Math.abs(ua) / 1_000_000.0;
                 currentMa = (int) Math.round(ampsAbs * 1000.0 * (charging ? 1.0 : -1.0));
                 watts = (float) (voltageV * ampsAbs * (charging ? 1.0 : -1.0));
             }
@@ -151,7 +165,7 @@ public final class TelemetryReader {
                 now,
                 false,
                 new HardwareModels.FpsReading(0, refreshHz, "", "SDK"),
-                new HardwareModels.BatteryThermalStatus(level, charging, tempC, watts, currentMa, voltageV, 0f, 0f),
+                new HardwareModels.BatteryThermalStatus(level, charging, pluggedIn, tempC, watts, currentMa, voltageV, 0f, 0f),
                 0,
                 0,
                 0,

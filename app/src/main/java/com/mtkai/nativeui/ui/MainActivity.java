@@ -65,16 +65,26 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
         prefs = new AppPrefs(this);
+        setTheme(prefs.isDarkTheme() ? R.style.Theme_ExtremeManager : R.style.Theme_ExtremeManager_Light);
+        super.onCreate(savedInstanceState);
         palette = ThemeTokens.Palette.forPrefs(prefs);
         telemetryReader = new TelemetryReader(this, RootShell.getInstance());
 
-        // Crash-safe recovery of any orphaned HyperCool paused PIDs
-        executor.execute(() -> new HyperCoolBridge(
-                RootShell.getInstance(),
-                new File(getFilesDir(), "hypercool_paused_pids.txt")
-        ).recoverOrphanedPausedPids());
+        // Async root probe + crash-safe recovery of any orphaned HyperCool paused PIDs (never block UI thread)
+        executor.execute(() -> {
+            boolean rootOk = RootShell.getInstance().recheckRoot();
+            new HyperCoolBridge(
+                    RootShell.getInstance(),
+                    new File(getFilesDir(), "hypercool_paused_pids.txt")
+            ).recoverOrphanedPausedPids();
+            mainHandler.post(() -> {
+                updateRootPill(rootOk);
+                if (dashboardTab != null) dashboardTab.refreshState();
+                if (modulesTab != null) modulesTab.refreshPermissions();
+                if (currentTab == 1 && hardwareTab != null) hardwareTab.reloadActiveSubTab();
+            });
+        });
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

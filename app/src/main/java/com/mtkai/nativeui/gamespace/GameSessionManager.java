@@ -28,6 +28,7 @@ public final class GameSessionManager {
     private GameModels.NormalStateSnapshot normalSnapshot;
     private boolean hyperCoolPausedInSession = false;
     private boolean bypassCurrentlyActive = false;
+    private boolean bypassManualOverride = false;
     private boolean hudAutoEnabledByGame = false;
     private long exitPendingSinceMs = -1L;
 
@@ -107,9 +108,10 @@ public final class GameSessionManager {
             return;
         }
         if (battery != null) {
+            boolean wantsBypass = activeGame.bypassCharging || bypassManualOverride;
             GameModels.BypassAction action = evaluateBypassCharging(
-                    activeGame.bypassCharging,
-                    battery.charging,
+                    wantsBypass,
+                    battery.pluggedIn,
                     battery.levelPct,
                     bypassCurrentlyActive
             );
@@ -118,9 +120,26 @@ public final class GameSessionManager {
                 hooks.setBypassCharging(true);
             } else if (action == GameModels.BypassAction.DISABLE) {
                 bypassCurrentlyActive = false;
+                bypassManualOverride = false;
                 hooks.setBypassCharging(false);
             }
         }
+    }
+
+    public synchronized boolean toggleManualBypassCharging(HardwareModels.BatteryThermalStatus battery) {
+        if (bypassCurrentlyActive) {
+            bypassCurrentlyActive = false;
+            bypassManualOverride = false;
+            hooks.setBypassCharging(false);
+            return false;
+        }
+        if (battery == null || !battery.pluggedIn || battery.levelPct < BYPASS_ENGAGE_MIN_PCT) {
+            return false;
+        }
+        bypassManualOverride = true;
+        bypassCurrentlyActive = true;
+        hooks.setBypassCharging(true);
+        return true;
     }
 
     public synchronized void forceExitAll() {
@@ -153,8 +172,9 @@ public final class GameSessionManager {
     }
 
     private void finishSessionLocked() {
-        if (bypassCurrentlyActive || (activeGame != null && activeGame.bypassCharging)) {
+        if (bypassCurrentlyActive || bypassManualOverride || (activeGame != null && activeGame.bypassCharging)) {
             bypassCurrentlyActive = false;
+            bypassManualOverride = false;
             hooks.setBypassCharging(false);
         }
         hooks.setDrawerVisible(false, activeGame);

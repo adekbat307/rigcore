@@ -24,7 +24,7 @@ public final class SmartNotificationListener extends NotificationListenerService
 
     private AppPrefs prefs;
     private MediaSessionManager mediaSessionManager;
-    private MediaController activeController;
+    private volatile MediaController activeController;
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener =
             this::bindActiveMediaController;

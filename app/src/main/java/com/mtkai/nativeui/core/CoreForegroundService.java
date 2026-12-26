@@ -37,6 +37,7 @@ import com.mtkai.nativeui.ui.MainActivity;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CoreForegroundService extends Service {
 
@@ -64,7 +65,8 @@ public final class CoreForegroundService extends Service {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
     private volatile boolean screenOn = true;
-    private volatile boolean bypassManualToggle = false;
+    private volatile HardwareModels.TelemetrySnapshot lastTelemetry;
+    private final AtomicBoolean tickInFlight = new AtomicBoolean(false);
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
@@ -96,34 +98,44 @@ public final class CoreForegroundService extends Service {
             if (!needTelemetry && !needUsageFallback) {
                 return;
             }
+            if (!tickInFlight.compareAndSet(false, true)) {
+                return;
+            }
+            final int interval = needTelemetry ? prefs.getHudIntervalMs() : 2000;
             worker.execute(() -> {
-                long now = System.currentTimeMillis();
-                if (needUsageFallback) {
-                    String fg = queryForegroundViaUsageStats();
-                    if (fg != null && !fg.isEmpty() && gameSessionManager != null) {
-                        gameSessionManager.onForegroundPackage(fg, now);
+                try {
+                    long now = System.currentTimeMillis();
+                    if (needUsageFallback) {
+                        String fg = queryForegroundViaUsageStats();
+                        if (fg != null && !fg.isEmpty() && gameSessionManager != null) {
+                            gameSessionManager.onForegroundPackage(fg, now);
+                        }
                     }
-                }
-                HardwareModels.TelemetrySnapshot snap = null;
-                if (needTelemetry) {
-                    snap = telemetryReader.readSnapshot();
-                    if (hudController != null && hudController.isShowing()) {
-                        hudController.updateTelemetry(snap);
+                    HardwareModels.TelemetrySnapshot snap = null;
+                    if (needTelemetry) {
+                        snap = telemetryReader.readSnapshot();
+                        lastTelemetry = snap;
+                        if (hudController != null && hudController.isShowing()) {
+                            hudController.updateTelemetry(snap);
+                        }
+                        if (gameDrawerController != null && gameDrawerController.isDrawerOpen()) {
+                            gameDrawerController.updateTelemetry(snap);
+                        }
+                        ExtremeAccessibilityService acc = ExtremeAccessibilityService.getInstance();
+                        if (acc != null) {
+                            acc.pushTelemetryToIsland(snap);
+                        }
                     }
-                    if (gameDrawerController != null && gameDrawerController.isDrawerOpen()) {
-                        gameDrawerController.updateTelemetry(snap);
+                    if (gameSessionManager != null) {
+                        gameSessionManager.onTick(now, snap != null ? snap.battery : null);
                     }
-                    ExtremeAccessibilityService acc = ExtremeAccessibilityService.getInstance();
-                    if (acc != null) {
-                        acc.pushTelemetryToIsland(snap);
+                } finally {
+                    tickInFlight.set(false);
+                    if (screenOn) {
+                        scheduleNextTick(interval);
                     }
-                }
-                if (gameSessionManager != null) {
-                    gameSessionManager.onTick(now, snap != null ? snap.battery : null);
                 }
             });
-            int interval = needTelemetry ? prefs.getHudIntervalMs() : 2000;
-            scheduleNextTick(interval);
         }
     };
 
@@ -196,8 +208,12 @@ public final class CoreForegroundService extends Service {
 
             @Override
             public void onToggleBypassCharging() {
-                bypassManualToggle = !bypassManualToggle;
-                worker.execute(() -> applyBypassChargingNode(bypassManualToggle));
+                worker.execute(() -> {
+                    HardwareModels.TelemetrySnapshot snap = lastTelemetry != null ? lastTelemetry : telemetryReader.readSnapshot();
+                    if (gameSessionManager != null) {
+                        gameSessionManager.toggleManualBypassCharging(snap != null ? snap.battery : null);
+                    }
+                });
             }
 
             @Override
@@ -258,12 +274,21 @@ public final class CoreForegroundService extends Service {
 
             @Override
             public void restoreNormalSnapshot(GameModels.NormalStateSnapshot snapshot) {
-                cpuRepo.restoreStock();
-                gpuRepo.resetAuto();
-                if (snapshot.previousPeakRefreshHz > 0) {
-                    applyRefreshRateHz(snapshot.previousPeakRefreshHz);
+                GameModels.GameProfile exited = gameSessionManager != null ? gameSessionManager.getActiveGame() : null;
+                if (exited == null || exited.perfPreset != GameModels.PerfPreset.STOCK) {
+                    cpuRepo.restoreStock();
                 }
-                if (!snapshot.dndWasEnabled) {
+                if (exited == null || exited.gpuMode != GameModels.GpuMode.AUTO) {
+                    gpuRepo.resetAuto();
+                }
+                if (exited != null && exited.refreshRateHz > 0) {
+                    if (snapshot.previousPeakRefreshHz > 0) {
+                        applyRefreshRateHz(snapshot.previousPeakRefreshHz);
+                    } else if (shell.isRootAvailable()) {
+                        shell.exec("settings delete system peak_refresh_rate; settings delete system min_refresh_rate", 2000L);
+                    }
+                }
+                if (!snapshot.dndWasEnabled && (exited == null || exited.dnd)) {
                     setDndEnabled(false);
                 }
             }
@@ -289,7 +314,6 @@ public final class CoreForegroundService extends Service {
 
             @Override
             public void setBypassCharging(boolean enabled) {
-                bypassManualToggle = enabled;
                 applyBypassChargingNode(enabled);
             }
         });
@@ -346,16 +370,17 @@ public final class CoreForegroundService extends Service {
             unregisterReceiver(screenReceiver);
         } catch (Exception ignored) {
         }
-        if (gameSessionManager != null) {
-            gameSessionManager.forceExitAll();
-        }
         if (hudController != null) {
             hudController.hide();
         }
         if (gameDrawerController != null) {
             gameDrawerController.hideAll();
         }
+        final GameSessionManager gsm = gameSessionManager;
         worker.shutdownNow();
+        if (gsm != null) {
+            new Thread(gsm::forceExitAll, "em2-shutdown-cleanup").start();
+        }
         if (instance == this) {
             instance = null;
         }
@@ -472,11 +497,6 @@ public final class CoreForegroundService extends Service {
     private void clearBackgroundRam() {
         if (shell.isRootAvailable()) {
             shell.exec("am kill-all 2>/dev/null; sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null", 2500L);
-        } else {
-            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-            if (am != null) {
-                am.killBackgroundProcesses(getPackageName());
-            }
         }
     }
 

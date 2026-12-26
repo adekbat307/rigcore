@@ -29,6 +29,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.mtkai.nativeui.R;
 import com.mtkai.nativeui.core.AppPrefs;
 import com.mtkai.nativeui.core.RootShell;
 import com.mtkai.nativeui.core.ThemeTokens;
@@ -102,8 +103,9 @@ public final class MinimalLauncherActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
         prefs = new AppPrefs(this);
+        setTheme(prefs.isDarkTheme() ? R.style.Theme_ExtremeManager_Launcher : R.style.Theme_ExtremeManager_Launcher_Light);
+        super.onCreate(savedInstanceState);
         palette = ThemeTokens.Palette.forPrefs(prefs);
         telemetryReader = new TelemetryReader(this, RootShell.getInstance());
 
@@ -128,10 +130,13 @@ public final class MinimalLauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        palette = ThemeTokens.Palette.forPrefs(prefs);
+        if (prefs.isDarkTheme() != palette.isDark) {
+            recreate();
+            return;
+        }
         applyBackdrop();
         telemetryLine.setVisibility(prefs.isLauncherShowTelemetry() ? View.VISIBLE : View.GONE);
-        renderPinnedApps();
+        loadInstalledApps();
         mainHandler.removeCallbacks(clockAndStatsTick);
         mainHandler.post(clockAndStatsTick);
     }
@@ -217,6 +222,8 @@ public final class MinimalLauncherActivity extends Activity {
         drawerContainer = new LinearLayout(this);
         drawerContainer.setOrientation(LinearLayout.VERTICAL);
         drawerContainer.setVisibility(View.GONE);
+        drawerContainer.setClickable(true);
+        drawerContainer.setFocusable(true);
         drawerContainer.setPadding(ThemeTokens.dp(this, 16), ThemeTokens.dp(this, 16), ThemeTokens.dp(this, 16), ThemeTokens.dp(this, 16));
 
         LinearLayout searchRow = new LinearLayout(this);

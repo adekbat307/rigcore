@@ -65,8 +65,14 @@ public final class ZramRepository {
         if (algorithm != null && !algorithm.isEmpty() && !CommandSanitizer.isValidZramAlgo(algorithm)) {
             return new HardwareModels.ZramApplyResult(false, "Недопустимый алгоритм сжатия");
         }
-        long clampedSwap = CommandSanitizer.requireLongInRange(swappiness, 0L, 200L);
-        long safeBytes = CommandSanitizer.requireLongInRange(sizeBytes, 0L, 24L * 1024L * 1024L * 1024L);
+        final long clampedSwap;
+        final long safeBytes;
+        try {
+            clampedSwap = CommandSanitizer.requireLongInRange(swappiness, 0L, 200L);
+            safeBytes = CommandSanitizer.requireLongInRange(sizeBytes, 0L, 24L * 1024L * 1024L * 1024L);
+        } catch (IllegalArgumentException ex) {
+            return new HardwareModels.ZramApplyResult(false, "Недопустимые параметры ZRAM: " + ex.getMessage());
+        }
 
         HardwareModels.ZramStatus current = readStatus();
         HardwareModels.ZramSafetyResult safety = ZramParser.validateResizeSafety(current, safeBytes);
@@ -75,19 +81,22 @@ public final class ZramRepository {
         }
 
         StringBuilder cmd = new StringBuilder();
-        cmd.append("swapoff /dev/block/zram0 2>/dev/null; ");
-        cmd.append("echo 1 > /sys/block/zram0/reset; ");
+        if (current.diskSizeBytes > 0L) {
+            cmd.append("swapoff /dev/block/zram0 && echo 1 > /sys/block/zram0/reset");
+        } else {
+            cmd.append("echo 1 > /sys/block/zram0/reset");
+        }
         if (safeBytes == 0L) {
-            cmd.append("echo 0 > /sys/block/zram0/disksize 2>/dev/null; ");
+            cmd.append(" && echo 0 > /sys/block/zram0/disksize");
         } else {
             if (algorithm != null && !algorithm.isEmpty()) {
-                cmd.append("echo ").append(algorithm).append(" > /sys/block/zram0/comp_algorithm 2>/dev/null; ");
+                cmd.append(" && echo ").append(algorithm).append(" > /sys/block/zram0/comp_algorithm");
             }
-            cmd.append("echo ").append(safeBytes).append(" > /sys/block/zram0/disksize && ");
-            cmd.append("mkswap /dev/block/zram0 >/dev/null 2>&1 && ");
-            cmd.append("(swapon -p 100 /dev/block/zram0 2>/dev/null || swapon /dev/block/zram0); ");
+            cmd.append(" && echo ").append(safeBytes).append(" > /sys/block/zram0/disksize")
+                    .append(" && mkswap /dev/block/zram0 >/dev/null")
+                    .append(" && (swapon -p 100 /dev/block/zram0 2>/dev/null || swapon /dev/block/zram0)");
         }
-        cmd.append("echo ").append(clampedSwap).append(" > /proc/sys/vm/swappiness");
+        cmd.append(" && echo ").append(clampedSwap).append(" > /proc/sys/vm/swappiness");
 
         if (syncSettingsConf) {
             long sizeMb = safeBytes / (1024L * 1024L);

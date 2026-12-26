@@ -71,7 +71,7 @@ public final class DashboardTabView {
 
     public void refreshState() {
         bindingSwitches = true;
-        boolean rootOk = RootShell.getInstance().isRootAvailable();
+        boolean rootOk = RootShell.getInstance().peekRootAvailable();
         rootStatusBanner.setText(rootOk
                 ? "Root активен (текущая сессия temp root) · Пакетная телеметрия"
                 : "Нет Root · Режим чтения Android SDK (активируйте temp root и нажмите «Перепроверить»)");

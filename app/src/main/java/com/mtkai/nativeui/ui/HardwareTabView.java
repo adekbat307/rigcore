@@ -77,7 +77,7 @@ public final class HardwareTabView {
 
     public void reloadActiveSubTab() {
         subContainer.removeAllViews();
-        if (!RootShell.getInstance().isRootAvailable()) {
+        if (!RootShell.getInstance().peekRootAvailable()) {
             subContainer.addView(UiComponents.makeNoticeBanner(
                     ctx, p,
                     "Нет Root-доступа. Для управления CPU, GPU и ZRAM активируйте temp root и нажмите «Перепроверить» во вкладке «Обзор».",

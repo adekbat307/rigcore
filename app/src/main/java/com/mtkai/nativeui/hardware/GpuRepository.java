@@ -39,7 +39,7 @@ public final class GpuRepository {
             "[ -d /data/adb/modules/Mediatek_Mali_GPU_Governor ] && [ ! -f /data/adb/modules/Mediatek_Mali_GPU_Governor/disable ] && echo 1 || echo 0";
 
     private final ShellExecutor shell;
-    private List<HardwareModels.GpuOppEntry> cachedOppTable = Collections.emptyList();
+    private volatile List<HardwareModels.GpuOppEntry> cachedOppTable = Collections.emptyList();
 
     public GpuRepository(ShellExecutor shell) {
         this.shell = shell;

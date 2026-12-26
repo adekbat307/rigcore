@@ -250,6 +250,7 @@ public final class GameSpaceTabView {
         int presetIdx = gp.perfPreset.ordinal();
         TextView pLbl = new TextView(ctx);
         pLbl.setText("Профиль производительности");
+        pLbl.setTextColor(p.textPrimary);
         box.addView(pLbl);
         UiComponents.SegmentedBar pBar = new UiComponents.SegmentedBar(ctx, p, presetLabels, presetIdx,
                 i -> preset[0] = GameModels.PerfPreset.values()[i]);
@@ -261,6 +262,7 @@ public final class GameSpaceTabView {
         for (int i = 0; i < hzVals.length; i++) if (hzVals[i] == gp.refreshRateHz) hzIdx = i;
         TextView hLbl = new TextView(ctx);
         hLbl.setText("Частота экрана");
+        hLbl.setTextColor(p.textPrimary);
         hLbl.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 4));
         box.addView(hLbl);
         UiComponents.SegmentedBar hBar = new UiComponents.SegmentedBar(ctx, p, hzLabels, hzIdx,
@@ -269,12 +271,29 @@ public final class GameSpaceTabView {
 
         TextView gLbl = new TextView(ctx);
         gLbl.setText("GPU (в режиме Кастом)");
+        gLbl.setTextColor(p.textPrimary);
         gLbl.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 4));
         box.addView(gLbl);
         UiComponents.SegmentedBar gBar = new UiComponents.SegmentedBar(
                 ctx, p, new String[]{"Авто", "Потолок GED", "Фикс OPP"}, gp.gpuMode.ordinal(),
                 i -> gpuMode[0] = GameModels.GpuMode.values()[i]);
         box.addView(gBar.root);
+
+        TextView oppBtn = UiComponents.makeButton(ctx, p, "Индекс OPP GPU: #" + customOpp[0], false, v -> {
+            String[] oppItems = {"OPP 0 (Макс)", "OPP 8", "OPP 16", "OPP 24", "OPP 32 (Средн.)", "OPP 48", "OPP 64 (Мин)"};
+            int[] oppVals = {0, 8, 16, 24, 32, 48, 64};
+            new AlertDialog.Builder(ctx)
+                    .setTitle("Выбор OPP GPU")
+                    .setItems(oppItems, (dd, wIdx) -> {
+                        customOpp[0] = oppVals[wIdx];
+                        ((TextView) v).setText("Индекс OPP GPU: #" + customOpp[0]);
+                    })
+                    .show();
+        });
+        LinearLayout.LayoutParams oppLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        oppLp.topMargin = ThemeTokens.dp(ctx, 6);
+        box.addView(oppBtn, oppLp);
 
         CheckBox cbHyper = makeCheck("Ставить HyperCool на паузу в игре", gp.pauseHyperCool);
         CheckBox cbHud = makeCheck("Авто-запуск оверлея HUD", gp.autoHud);
@@ -312,6 +331,7 @@ public final class GameSpaceTabView {
     private CheckBox makeCheck(String text, boolean checked) {
         CheckBox cb = new CheckBox(ctx);
         cb.setText(text);
+        cb.setTextColor(p.textPrimary);
         cb.setChecked(checked);
         cb.setMinHeight(ThemeTokens.dp(ctx, 44));
         return cb;

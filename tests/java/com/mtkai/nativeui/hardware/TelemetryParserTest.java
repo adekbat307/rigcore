@@ -54,6 +54,19 @@ public final class TelemetryParserTest {
         assertFalse(dis.charging);
         // -4.62 W while discharging
         assertTrue(dis.watts < -4.5f && dis.watts > -4.75f);
+
+        // Idle current 18,000 uA (18 mA) MUST stay ~0.07 W, never inflated to 18 A (72 W)!
+        HardwareModels.BatteryThermalStatus idle = TelemetryParser.parseBatteryAndPower(
+                "Discharging", "95", "310", "4000000", "18000", 35.0f, 33.0f
+        );
+        assertTrue(Math.abs(idle.watts) < 0.2f);
+
+        // Bypass charging sets status="Not charging" while USB cable is still plugged ("1")
+        HardwareModels.BatteryThermalStatus bypassed = TelemetryParser.parseBatteryAndPower(
+                "Not charging", "65", "370", "4050000", "0", "1", 50.0f, 42.0f
+        );
+        assertFalse(bypassed.charging);
+        assertTrue(bypassed.pluggedIn);
     }
 
     public static void testParsesThermalZonesFilteringInvalidReadings() {

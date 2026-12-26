@@ -51,8 +51,8 @@ public final class GameDrawerController {
     private TextView gameTitleView;
     private TextView hyperStatusView;
 
-    private boolean handleVisible = false;
-    private boolean drawerOpen = false;
+    private volatile boolean handleVisible = false;
+    private volatile boolean drawerOpen = false;
     private GameModels.GameProfile currentProfile;
     private boolean hyperCoolPaused = false;
 

@@ -55,10 +55,35 @@ public final class RootShellTest {
 
     public static void testUnavailableBinaryCachesFalseUntilRecheck() {
         RootShell shell = new RootShell(new String[]{"/nonexistent/em2_missing_su"}, true);
+        assertFalse(shell.peekRootAvailable());
         assertFalse(shell.isRootAvailable());
         ShellExecutor.ExecResult res = shell.exec("id", 1000L);
         assertFalse(res.isSuccess());
         assertFalse(res.timedOut());
         assertFalse(shell.recheckRoot());
+    }
+
+    public static void testPeekRootDoesNotSpawnShellBeforeProbe() {
+        RootShell shell = new RootShell(new String[]{"sh"}, false);
+        try {
+            long start = System.currentTimeMillis();
+            assertFalse(shell.peekRootAvailable());
+            assertTrue(System.currentTimeMillis() - start < 100L);
+            assertTrue(shell.recheckRoot());
+            assertTrue(shell.peekRootAvailable());
+        } finally {
+            shell.close();
+        }
+    }
+
+    public static void testConsecutiveEofFailuresInvalidateRootCache() {
+        // Simulates a binary that immediately exits without running commands (e.g., revoked temp root)
+        RootShell shell = new RootShell(new String[]{"true"}, false);
+        try {
+            assertFalse(shell.recheckRoot());
+            assertFalse(shell.peekRootAvailable());
+        } finally {
+            shell.close();
+        }
     }
 }

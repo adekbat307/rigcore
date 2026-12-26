@@ -93,9 +93,14 @@ public final class HyperCoolBridge {
         }
         Set<Integer> toCheck = new LinkedHashSet<>(activePausedPids);
         toCheck.addAll(readPidFile());
-        int resumed = resumeVerifiedPids(toCheck);
+        List<Integer> timedOutPids = new ArrayList<>();
+        int resumed = resumeVerifiedPids(toCheck, timedOutPids);
         activePausedPids.clear();
-        deletePidFile();
+        if (timedOutPids.isEmpty()) {
+            deletePidFile();
+        } else {
+            writePidFile(timedOutPids);
+        }
         return resumed;
     }
 
@@ -107,9 +112,14 @@ public final class HyperCoolBridge {
         if (!shell.isRootAvailable()) {
             return 0;
         }
-        int resumed = resumeVerifiedPids(new LinkedHashSet<>(persisted));
+        List<Integer> timedOutPids = new ArrayList<>();
+        int resumed = resumeVerifiedPids(new LinkedHashSet<>(persisted), timedOutPids);
         activePausedPids.clear();
-        deletePidFile();
+        if (timedOutPids.isEmpty()) {
+            deletePidFile();
+        } else {
+            writePidFile(timedOutPids);
+        }
         return resumed;
     }
 
@@ -117,7 +127,7 @@ public final class HyperCoolBridge {
         return !activePausedPids.isEmpty();
     }
 
-    private int resumeVerifiedPids(Set<Integer> pids) {
+    private int resumeVerifiedPids(Set<Integer> pids, List<Integer> timedOutOut) {
         int count = 0;
         for (Integer pid : pids) {
             if (pid == null || pid <= 1) {
@@ -128,9 +138,17 @@ public final class HyperCoolBridge {
                     "tr '\\0' ' ' < /proc/" + pid + "/cmdline 2>/dev/null",
                     1500L
             );
+            if (check.timedOut) {
+                timedOutOut.add(pid);
+                continue;
+            }
             if (check.isSuccess() && isTargetHyperCoolWatcherCmd(check.stdout)) {
-                shell.exec("kill -CONT " + pid + " 2>/dev/null", 1500L);
-                count++;
+                ShellExecutor.ExecResult cont = shell.exec("kill -CONT " + pid + " 2>/dev/null", 1500L);
+                if (cont.timedOut) {
+                    timedOutOut.add(pid);
+                } else {
+                    count++;
+                }
             }
         }
         return count;

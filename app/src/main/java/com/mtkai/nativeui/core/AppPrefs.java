@@ -37,6 +37,7 @@ public final class AppPrefs {
     private static final String KEY_ISLAND_TIMER_ENABLED = "island_timer_enabled";
     private static final String KEY_ISLAND_CHARGING_ENABLED = "island_charging_enabled";
     private static final String KEY_ISLAND_BLOCKED_NOTIF_PKGS = "island_blocked_notif_pkgs";
+    private static final String KEY_SAVED_SUPPORT_DYNAMIC_ISLAND = "island_saved_support_dynamic";
 
     private static final String KEY_HUD_ENABLED = "hud_enabled";
     private static final String KEY_HUD_STYLE = "hud_style";
@@ -230,6 +231,18 @@ public final class AppPrefs {
     public void setIslandBlockedNotifPackages(Set<String> packages) {
         Set<String> copy = packages != null ? new HashSet<>(packages) : new HashSet<>();
         prefs.edit().putStringSet(KEY_ISLAND_BLOCKED_NOTIF_PKGS, copy).apply();
+    }
+
+    public String getSavedSupportDynamicIsland() {
+        return prefs.getString(KEY_SAVED_SUPPORT_DYNAMIC_ISLAND, null);
+    }
+
+    public void setSavedSupportDynamicIsland(String value) {
+        if (value == null) {
+            prefs.edit().remove(KEY_SAVED_SUPPORT_DYNAMIC_ISLAND).apply();
+        } else {
+            prefs.edit().putString(KEY_SAVED_SUPPORT_DYNAMIC_ISLAND, value).apply();
+        }
     }
 
     // HUD

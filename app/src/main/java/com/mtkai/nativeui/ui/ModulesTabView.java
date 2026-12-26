@@ -36,6 +36,7 @@ public final class ModulesTabView {
     private final ScrollView rootScroll;
     private LinearLayout permListBox;
     private TextView launcherStatusView;
+    private boolean bindingIslandSwitch = false;
 
     public ModulesTabView(
             Context ctx,
@@ -90,8 +91,11 @@ public final class ModulesTabView {
         UiComponents.SwitchRow islandSw = UiComponents.makeSwitchRow(
                 ctx, p, "Включить SmartIsland", "Оборачивает вырез камеры (TYPE_ACCESSIBILITY_OVERLAY)", prefs.isIslandEnabled());
         islandSw.toggle.setOnCheckedChangeListener((b, checked) -> {
+            if (bindingIslandSwitch) return;
             if (checked && !PermissionHelper.isAccessibilityEnabled(ctx)) {
+                bindingIslandSwitch = true;
                 b.setChecked(false);
+                bindingIslandSwitch = false;
                 Toast.makeText(ctx, "Сначала включите «Спецвозможности» ниже (или нажмите «Выдать через Root»)", Toast.LENGTH_LONG).show();
                 return;
             }

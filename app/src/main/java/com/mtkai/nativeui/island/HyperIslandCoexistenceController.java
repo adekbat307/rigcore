@@ -111,6 +111,29 @@ public final class HyperIslandCoexistenceController {
         return false;
     }
 
+    public boolean hasPendingContent(
+            IslandModels.IslandInput input,
+            IslandModels.HyperMode mode,
+            long nowMs) {
+        if (!screenOn || shadeExpanded || input == null) {
+            return false;
+        }
+        if (landscape && hideInLandscape) {
+            return false;
+        }
+        if (keyguardLocked && hideOnLockscreen) {
+            return false;
+        }
+        if (input.notif != null && input.notif.isAliveAt(nowMs) && !keyguardLocked) {
+            boolean skipForFocus = input.notif.isHyperOsFocus && mode != IslandModels.HyperMode.ALWAYS_ON;
+            if (!skipForFocus) return true;
+        }
+        if (input.chargingBt != null && input.chargingBt.isAliveAt(nowMs)) return true;
+        if (input.media != null && input.media.isActive()) return true;
+        if (input.timer != null && input.timer.active) return true;
+        return input.showIdle;
+    }
+
     public IslandModels.IslandRenderState computeEffectiveState(
             IslandModels.IslandInput input,
             IslandModels.HyperMode mode,

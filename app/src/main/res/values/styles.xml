@@ -1,19 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ExtremeManager" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.ExtremeManager" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/em_dark_bg</item>
-        <item name="android:colorBackground">@color/em_dark_bg</item>
-        <item name="android:colorPrimary">@color/em_dark_accent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:colorAccent">@color/em_dark_accent</item>
         <item name="android:textColorPrimary">@color/em_dark_text_primary</item>
         <item name="android:textColorSecondary">@color/em_dark_text_secondary</item>
+    </style>
+
+    <style name="Theme.ExtremeManager.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/em_light_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">@color/em_light_accent</item>
+        <item name="android:textColorPrimary">@color/em_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/em_light_text_secondary</item>
     </style>
 
     <style name="Theme.ExtremeManager.Launcher" parent="Theme.ExtremeManager">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.ExtremeManager.Launcher.Light" parent="Theme.ExtremeManager.Light">
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>

@@ -70,8 +70,21 @@ public final class TelemetryParser {
             String currUaRaw,
             float cpuPeakTempC,
             float socTempC) {
+        return parseBatteryAndPower(statusRaw, capRaw, tempRaw, voltUvRaw, currUaRaw, "", cpuPeakTempC, socTempC);
+    }
+
+    public static HardwareModels.BatteryThermalStatus parseBatteryAndPower(
+            String statusRaw,
+            String capRaw,
+            String tempRaw,
+            String voltUvRaw,
+            String currUaRaw,
+            String pluggedRaw,
+            float cpuPeakTempC,
+            float socTempC) {
         String st = statusRaw != null ? statusRaw.trim() : "";
         boolean charging = "Charging".equalsIgnoreCase(st) || "Full".equalsIgnoreCase(st);
+        boolean pluggedIn = charging || "1".equals(pluggedRaw != null ? pluggedRaw.trim() : "");
         int cap = Math.max(0, Math.min(100, CpuParser.parseIntSafe(capRaw, 0)));
         int tempDeci = CpuParser.parseIntSafe(tempRaw, 0);
         float batteryTempC = tempDeci > 1000 ? (tempDeci / 1000.0f) : (tempDeci / 10.0f);
@@ -81,15 +94,16 @@ public final class TelemetryParser {
         long voltUv = CpuParser.parseLongSafe(voltUvRaw, 0L);
         long currUa = CpuParser.parseLongSafe(currUaRaw, 0L);
 
-        // Normalize microvolts/millivolts and microamps/milliamps cleanly
+        // Linux power_supply/battery reports voltage_now in uV (or mV if <100k) and current_now in uA
         double volts = voltUv > 100_000L ? (voltUv / 1_000_000.0) : (voltUv / 1000.0);
-        double ampsAbs = Math.abs(currUa) > 25_000L ? (Math.abs(currUa) / 1_000_000.0) : (Math.abs(currUa) / 1000.0);
+        double ampsAbs = Math.abs(currUa) / 1_000_000.0;
         float signedWatts = (float) (volts * ampsAbs * (charging ? 1.0 : -1.0));
         int currentMa = (int) Math.round(ampsAbs * 1000.0 * (charging ? 1.0 : -1.0));
 
         return new HardwareModels.BatteryThermalStatus(
                 cap,
                 charging,
+                pluggedIn,
                 batteryTempC,
                 signedWatts,
                 currentMa,
@@ -190,8 +204,9 @@ public final class TelemetryParser {
         String bTemp = batParts.length > 2 ? batParts[2] : "";
         String bVolt = batParts.length > 3 ? batParts[3] : "";
         String bCurr = batParts.length > 4 ? batParts[4] : "";
+        String bPlugged = batParts.length > 5 ? batParts[5] : "";
         HardwareModels.BatteryThermalStatus bat = parseBatteryAndPower(
-                bStatus, bCap, bTemp, bVolt, bCurr, thermal.cpuPeakC, thermal.socTempC
+                bStatus, bCap, bTemp, bVolt, bCurr, bPlugged, thermal.cpuPeakC, thermal.socTempC
         );
 
         long memTotalMb = ZramParser.parseMeminfoKb(memSec, "MemTotal:") / 1024L;

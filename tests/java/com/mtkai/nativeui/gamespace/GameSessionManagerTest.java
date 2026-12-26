@@ -84,6 +84,25 @@ public final class GameSessionManagerTest {
         assertFalse(sentCont99999);
     }
 
+    public static void testHyperCoolRecoveryRetainsPidFileOnTransientTimeout() throws Exception {
+        File tmp = File.createTempFile("em2_hc_timeout", ".txt");
+        tmp.deleteOnExit();
+        Files.write(tmp.toPath(), "27141\n".getBytes(StandardCharsets.UTF_8));
+
+        ShellExecutor timeoutFake = new ShellExecutor() {
+            @Override
+            public ExecResult exec(String command, long timeoutMs) {
+                return new ExecResult(-1, "", "Command timed out", true);
+            }
+            @Override public boolean isRootAvailable() { return true; }
+            @Override public boolean recheckRoot() { return true; }
+        };
+        HyperCoolBridge bridge = new HyperCoolBridge(timeoutFake, tmp);
+        assertEquals(0, bridge.recoverOrphanedPausedPids());
+        // PID file MUST be retained so next launch can still recover PID 27141
+        assertTrue(tmp.exists());
+    }
+
     public static void testGameSessionIgnoresSystemUiAndImeAndRestoresAfterGrace() {
         List<String> events = new ArrayList<>();
         GameModels.GameProfile pubg = new GameModels.GameProfile(
@@ -203,6 +222,38 @@ public final class GameSessionManagerTest {
         // Unplugged forces disable
         assertEquals(GameModels.BypassAction.DISABLE,
                 GameSessionManager.evaluateBypassCharging(true, false, 80, true));
+
+        // Regression test: when input_suspend=1 flips battery/status to "Not charging" while pluggedIn=true,
+        // bypass MUST NOT oscillate to DISABLE!
+        List<String> bypassEvents = new ArrayList<>();
+        GameModels.GameProfile gameNoAutoBypass = new GameModels.GameProfile(
+                "com.game.test", "Test", GameModels.PerfPreset.STOCK, GameModels.GpuMode.AUTO,
+                -1, 0, false, false, false, false, false
+        );
+        GameSessionManager mgr = new GameSessionManager(new GameSessionManager.Hooks() {
+            @Override public GameModels.GameProfile findProfile(String pkg) { return "com.game.test".equals(pkg) ? gameNoAutoBypass : null; }
+            @Override public GameModels.NormalStateSnapshot captureNormalSnapshot() { return new GameModels.NormalStateSnapshot(false, 0, false); }
+            @Override public void pauseHyperCool() {}
+            @Override public void resumeHyperCool() {}
+            @Override public void applyGameProfile(GameModels.GameProfile profile) {}
+            @Override public void restoreNormalSnapshot(GameModels.NormalStateSnapshot snapshot) {}
+            @Override public void setHudActive(boolean active) {}
+            @Override public void setDrawerVisible(boolean visible, GameModels.GameProfile profile) {}
+            @Override public void setBypassCharging(boolean enabled) { bypassEvents.add("bypass:" + enabled); }
+        });
+        mgr.onForegroundPackage("com.game.test", 1000L);
+        HardwareModels.BatteryThermalStatus pluggedNotCharging = new HardwareModels.BatteryThermalStatus(
+                60, false, true, 39.0f, 0f, 0, 4.1f, 55f, 45f
+        );
+        assertTrue(mgr.toggleManualBypassCharging(pluggedNotCharging));
+        assertEquals(1, bypassEvents.size());
+        assertEquals("bypass:true", bypassEvents.get(0));
+        // Next tick with charging=false, pluggedIn=true MUST stay enabled (no oscillation!)
+        mgr.onTick(2000L, pluggedNotCharging);
+        assertEquals(1, bypassEvents.size());
+        // Exiting/destroying MUST reset bypass:false even though profile.bypassCharging was false!
+        mgr.forceExitAll();
+        assertTrue(bypassEvents.contains("bypass:false"));
     }
 
     public static void testGameProfileStoreJsonRoundTrip() {

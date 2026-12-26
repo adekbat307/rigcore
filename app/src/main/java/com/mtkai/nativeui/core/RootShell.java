@@ -42,6 +42,7 @@ public final class RootShell implements ShellExecutor {
     private final ExecutorService readerPool;
 
     private volatile Boolean rootAvailableCache;
+    private int consecutiveSessionFailures = 0;
     private Process process;
     private OutputStream rawStdin;
     private InputStream rawStdout;
@@ -71,6 +72,11 @@ public final class RootShell implements ShellExecutor {
     }
 
     @Override
+    public boolean peekRootAvailable() {
+        return Boolean.TRUE.equals(rootAvailableCache);
+    }
+
+    @Override
     public boolean isRootAvailable() {
         Boolean cached = rootAvailableCache;
         if (cached != null) {
@@ -84,6 +90,7 @@ public final class RootShell implements ShellExecutor {
         synchronized (execLock) {
             destroyProcessLocked();
             rootAvailableCache = null;
+            consecutiveSessionFailures = 0;
             ExecResult probe = execInternalLocked("id", ROOT_PROBE_TIMEOUT_MS);
             boolean available = probe.isSuccess()
                     && (!requireUidZero || UID_ZERO_PATTERN.matcher(probe.stdout).find());
@@ -175,9 +182,14 @@ public final class RootShell implements ShellExecutor {
 
             if (!outOutcome.sawMarker || !errOutcome.sawMarker) {
                 destroyProcessLocked();
+                consecutiveSessionFailures++;
+                if (consecutiveSessionFailures >= 2) {
+                    rootAvailableCache = false;
+                }
                 int fallbackExit = outOutcome.sawMarker ? outOutcome.exitCode : -1;
                 return new ExecResult(fallbackExit, outBuf.toString(), errBuf.toString(), false);
             }
+            consecutiveSessionFailures = 0;
             return new ExecResult(outOutcome.exitCode, outBuf.toString(), errBuf.toString(), false);
         } catch (TimeoutException te) {
             outFuture.cancel(true);

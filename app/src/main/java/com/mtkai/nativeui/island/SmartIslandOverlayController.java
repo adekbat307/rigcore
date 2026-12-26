@@ -75,9 +75,15 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
     private boolean expanded = false;
     private boolean quickPanelMode = false;
     private boolean currentlyShown = false;
+    private boolean lastShadeOpen = false;
     private long lastHyperProbeMs = 0L;
-    private String savedSupportDynamicIsland = null;
     private volatile HardwareModels.TelemetrySnapshot latestTelemetry;
+
+    private final Runnable yieldProbeRunnable = () -> {
+        if (!attached) return;
+        triggerThrottledHyperProbe();
+        refreshRenderState();
+    };
 
     // Built-in timer / stopwatch state
     private boolean timerRunning = false;
@@ -110,7 +116,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             if (Intent.ACTION_SCREEN_OFF.equals(action)
                     || Intent.ACTION_SCREEN_ON.equals(action)
                     || Intent.ACTION_USER_PRESENT.equals(action)) {
-                syncEnvironmentFromSystem(false);
+                syncEnvironmentFromSystem(lastShadeOpen);
                 refreshRenderState();
             } else if (Intent.ACTION_BATTERY_CHANGED.equals(action) && prefs.isIslandChargingEnabled()) {
                 int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
@@ -185,6 +191,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
                 return;
             }
             mainHandler.removeCallbacks(tickRunnable);
+            mainHandler.removeCallbacks(yieldProbeRunnable);
             SmartIslandBus.getInstance().removeListener(this);
             try {
                 ctx.unregisterReceiver(systemReceiver);
@@ -215,7 +222,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
                 return;
             }
             applyHyperSuppressionIfNeeded();
-            syncEnvironmentFromSystem(false);
+            syncEnvironmentFromSystem(lastShadeOpen);
             updateWindowPositionAndStyle();
             refreshRenderState();
         });
@@ -230,7 +237,8 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
 
     public void onExternalWindowChanged(String pkg, boolean dynamicIslandVisible, boolean shadeOpen) {
         long now = System.currentTimeMillis();
-        if (pkg != null && pkg.contains("miui.systemui.plugin")) {
+        lastShadeOpen = shadeOpen;
+        if (dynamicIslandVisible || (pkg != null && pkg.contains("miui.systemui.plugin"))) {
             fsm.updateHyperIslandWindow(dynamicIslandVisible, now);
         }
         syncEnvironmentFromSystem(shadeOpen);
@@ -350,9 +358,10 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         IslandModels.HyperMode mode = IslandModels.HyperMode.fromPref(prefs.getIslandHyperMode());
         if (mode == IslandModels.HyperMode.SUPPRESS_HYPER && shell.isRootAvailable()) {
             bgExecutor.execute(() -> {
-                if (savedSupportDynamicIsland == null) {
+                if (prefs.getSavedSupportDynamicIsland() == null) {
                     ShellExecutor.ExecResult cur = shell.exec("settings get secure support_dynamic_island", 1500L);
-                    savedSupportDynamicIsland = cur.isSuccess() ? cur.stdout.trim() : "1";
+                    String val = cur.isSuccess() ? cur.stdout.trim() : "1";
+                    prefs.setSavedSupportDynamicIsland("0".equals(val) ? "0" : "1");
                 }
                 shell.exec("settings put secure support_dynamic_island 0", 1500L);
             });
@@ -362,11 +371,11 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
     }
 
     private void restoreHyperSuppressionIfSaved() {
-        final String toRestore = savedSupportDynamicIsland;
+        final String toRestore = prefs.getSavedSupportDynamicIsland();
         if (toRestore == null || !shell.isRootAvailable()) {
             return;
         }
-        savedSupportDynamicIsland = null;
+        prefs.setSavedSupportDynamicIsland(null);
         final String safeVal = "0".equals(toRestore) ? "0" : "1";
         bgExecutor.execute(() -> shell.exec("settings put secure support_dynamic_island " + safeVal, 1500L));
     }
@@ -397,12 +406,14 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
                 rootContainer.setVisibility(View.GONE);
                 setTouchable(false);
             }
-            if (state.yieldedToHyperIsland) {
-                // Schedule a follow-up check past the 450ms debounce window
-                mainHandler.postDelayed(this::refreshRenderState, HyperIslandCoexistenceController.RESTORE_DEBOUNCE_MS + 30L);
+            mainHandler.removeCallbacks(yieldProbeRunnable);
+            if (state.yieldedToHyperIsland && fsm.hasPendingContent(input, mode, now)) {
+                // Keep polling HyperIsland (throttled at 700ms, screen-on only) until DynamicIslandWindow closes
+                mainHandler.postDelayed(yieldProbeRunnable, HYPER_PROBE_MIN_INTERVAL_MS);
             }
             return;
         }
+        mainHandler.removeCallbacks(yieldProbeRunnable);
 
         triggerThrottledHyperProbe();
         bindStateToViews(state);

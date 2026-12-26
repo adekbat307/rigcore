@@ -33,8 +33,8 @@ public final class CpuRepository {
             + "done | head -n 1";
 
     private final ShellExecutor shell;
-    private Map<Integer, HardwareModels.CpuTarget> stockSnapshot;
-    private List<HardwareModels.CpuCluster> lastClusters = Collections.emptyList();
+    private volatile Map<Integer, HardwareModels.CpuTarget> stockSnapshot;
+    private volatile List<HardwareModels.CpuCluster> lastClusters = Collections.emptyList();
 
     public CpuRepository(ShellExecutor shell) {
         this.shell = shell;

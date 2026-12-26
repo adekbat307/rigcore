@@ -101,6 +101,14 @@ public final class AntiSlopAuditTest {
                 StandardCharsets.UTF_8
         );
         assertTrue(launcherAct.contains("ThemeTokens.applyEdgeToEdge"));
+
+        String accCfg = new String(
+                Files.readAllBytes(APP_MAIN.resolve("res/xml/accessibility_service_config.xml")),
+                StandardCharsets.UTF_8
+        );
+        assertTrue(accCfg.contains("typeWindowsChanged"));
+        assertTrue(accCfg.contains("flagRetrieveInteractiveWindows"));
+        assertTrue(accCfg.contains("canRetrieveWindowContent=\"true\""));
     }
 
     private static List<Path> collectSourceFiles(Path root) throws Exception {

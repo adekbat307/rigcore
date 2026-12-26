@@ -117,5 +117,31 @@ public final class ZramParserTest {
         assertTrue(repo.setSwappiness(100));
         assertEquals(1, executed.size());
         assertTrue(executed.get(0).contains("echo 100 > /proc/sys/vm/swappiness"));
+
+        // Out-of-range swappiness returns error result instead of throwing
+        HardwareModels.ZramApplyResult bad = repo.applyZramConfig(4L * 1024L * 1024L * 1024L, "lz4", 999, false);
+        assertFalse(bad.success);
+
+        // Safe apply must chain swapoff with && (not ;) so failure aborts reset
+        List<String> okExec = new ArrayList<>();
+        ShellExecutor ampleFake = new ShellExecutor() {
+            @Override
+            public ExecResult exec(String command, long timeoutMs) {
+                okExec.add(command);
+                if (command.contains("/proc/meminfo")) {
+                    String batch = "===DISK===\n12884901888\n===ALGO===\n[lz4] zstd\n"
+                            + "===STAT===\n" + MT6897_MM_STAT + "\n===SWAP===\n150\n===MEM===\n" + MEMINFO_HIGH;
+                    return new ExecResult(0, batch, "", false);
+                }
+                return new ExecResult(0, "", "", false);
+            }
+            @Override public boolean isRootAvailable() { return true; }
+            @Override public boolean recheckRoot() { return true; }
+        };
+        ZramRepository ampleRepo = new ZramRepository(ampleFake);
+        HardwareModels.ZramApplyResult applied = ampleRepo.applyZramConfig(8L * 1024L * 1024L * 1024L, "zstd", 100, false);
+        assertTrue(applied.success);
+        String applyCmd = okExec.get(okExec.size() - 1);
+        assertTrue(applyCmd.contains("swapoff /dev/block/zram0 && echo 1 > /sys/block/zram0/reset"));
     }
 }

@@ -76,5 +76,9 @@ public interface ShellExecutor {
 
     boolean isRootAvailable();
 
+    default boolean peekRootAvailable() {
+        return isRootAvailable();
+    }
+
     boolean recheckRoot();
 }

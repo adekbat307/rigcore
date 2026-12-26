@@ -47,8 +47,8 @@ public final class OverlayHudController {
     private FpsSparklineView sparklineView;
     private WindowManager.LayoutParams lp;
 
-    private boolean showing = false;
-    private boolean screenOn = true;
+    private volatile boolean showing = false;
+    private volatile boolean screenOn = true;
     private HardwareModels.TelemetrySnapshot lastSnapshot;
 
     public OverlayHudController(Context ctx, AppPrefs prefs) {
