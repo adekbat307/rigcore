@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Build;
+import android.view.DisplayCutout;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 
 public final class ThemeTokens {
 
@@ -121,6 +123,14 @@ public final class ThemeTokens {
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
 
+        WindowManager.LayoutParams lp = window.getAttributes();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        window.setAttributes(lp);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
@@ -157,7 +167,9 @@ public final class ThemeTokens {
                 int right;
                 int bottom;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    int typeMask = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
+                    int typeMask = WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout()
+                            | WindowInsets.Type.ime();
                     android.graphics.Insets sys = insets.getInsets(typeMask);
                     left = sys.left;
                     top = sys.top;
@@ -168,6 +180,13 @@ public final class ThemeTokens {
                     top = insets.getSystemWindowInsetTop();
                     right = insets.getSystemWindowInsetRight();
                     bottom = insets.getSystemWindowInsetBottom();
+                    DisplayCutout cutout = insets.getDisplayCutout();
+                    if (cutout != null) {
+                        left = Math.max(left, cutout.getSafeInsetLeft());
+                        top = Math.max(top, cutout.getSafeInsetTop());
+                        right = Math.max(right, cutout.getSafeInsetRight());
+                        bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                    }
                 }
                 view.setPadding(
                         baseLeft + left,
@@ -175,7 +194,10 @@ public final class ThemeTokens {
                         baseRight + right,
                         baseBottom + bottom
                 );
-                return insets;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    return WindowInsets.CONSUMED;
+                }
+                return insets.consumeSystemWindowInsets();
             });
             root.requestApplyInsets();
         }

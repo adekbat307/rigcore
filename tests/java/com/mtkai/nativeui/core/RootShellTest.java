@@ -37,10 +37,13 @@ public final class RootShellTest {
     public static void testTimeoutKillsAndRecoversSession() {
         RootShell shell = new RootShell(new String[]{"sh"}, false);
         try {
-            ShellExecutor.ExecResult timedOut = shell.exec("echo before; sleep 5", 250L);
+            long start = System.currentTimeMillis();
+            ShellExecutor.ExecResult timedOut = shell.exec("echo before; sleep 10", 250L);
+            long elapsedMs = System.currentTimeMillis() - start;
             assertTrue(timedOut.timedOut());
             assertFalse(timedOut.isSuccess());
             assertEquals(-1, timedOut.exitCode());
+            assertTrue(elapsedMs < 1800L);
 
             ShellExecutor.ExecResult after = shell.exec("echo recovered", 3000L);
             assertTrue(after.isSuccess());

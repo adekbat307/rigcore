@@ -12,13 +12,13 @@ public final class AppPrefs {
 
     public static final String PREFS_NAME = "extreme_manager_2_prefs";
 
-    public static final String HYPER_MODE_COEXIST = "coexist";
-    public static final String HYPER_MODE_REPLACE = "replace";
-    public static final String HYPER_MODE_AUTO_HIDE = "auto_hide";
+    public static final String HYPER_MODE_AUTO_YIELD = "AUTO_YIELD";
+    public static final String HYPER_MODE_SUPPRESS_HYPER = "SUPPRESS_HYPER";
+    public static final String HYPER_MODE_ALWAYS_ON = "ALWAYS_ON";
 
-    public static final String HUD_STYLE_COMPACT = "compact";
-    public static final String HUD_STYLE_STRIP = "strip";
-    public static final String HUD_STYLE_CARD = "card";
+    public static final String HUD_STYLE_COMPACT = "COMPACT";
+    public static final String HUD_STYLE_TWO_LINE = "TWO_LINE";
+    public static final String HUD_STYLE_GRAPH = "GRAPH";
 
     private static final String KEY_DARK_THEME = "ui_dark_theme";
 
@@ -108,16 +108,16 @@ public final class AppPrefs {
     }
 
     public String getIslandHyperMode() {
-        String mode = prefs.getString(KEY_ISLAND_HYPER_MODE, HYPER_MODE_COEXIST);
-        if (HYPER_MODE_REPLACE.equals(mode) || HYPER_MODE_AUTO_HIDE.equals(mode)) {
+        String mode = prefs.getString(KEY_ISLAND_HYPER_MODE, HYPER_MODE_AUTO_YIELD);
+        if (HYPER_MODE_SUPPRESS_HYPER.equals(mode) || HYPER_MODE_ALWAYS_ON.equals(mode)) {
             return mode;
         }
-        return HYPER_MODE_COEXIST;
+        return HYPER_MODE_AUTO_YIELD;
     }
 
     public void setIslandHyperMode(String mode) {
-        String normalized = HYPER_MODE_COEXIST;
-        if (HYPER_MODE_REPLACE.equals(mode) || HYPER_MODE_AUTO_HIDE.equals(mode)) {
+        String normalized = HYPER_MODE_AUTO_YIELD;
+        if (HYPER_MODE_SUPPRESS_HYPER.equals(mode) || HYPER_MODE_ALWAYS_ON.equals(mode)) {
             normalized = mode;
         }
         prefs.edit().putString(KEY_ISLAND_HYPER_MODE, normalized).apply();
@@ -132,7 +132,7 @@ public final class AppPrefs {
     }
 
     public boolean isIslandHideLockscreen() {
-        return prefs.getBoolean(KEY_ISLAND_HIDE_LOCKSCREEN, true);
+        return prefs.getBoolean(KEY_ISLAND_HIDE_LOCKSCREEN, false);
     }
 
     public void setIslandHideLockscreen(boolean hide) {
@@ -244,7 +244,7 @@ public final class AppPrefs {
 
     public String getHudStyle() {
         String style = prefs.getString(KEY_HUD_STYLE, HUD_STYLE_COMPACT);
-        if (HUD_STYLE_STRIP.equals(style) || HUD_STYLE_CARD.equals(style)) {
+        if (HUD_STYLE_TWO_LINE.equals(style) || HUD_STYLE_GRAPH.equals(style)) {
             return style;
         }
         return HUD_STYLE_COMPACT;
@@ -252,22 +252,22 @@ public final class AppPrefs {
 
     public void setHudStyle(String style) {
         String normalized = HUD_STYLE_COMPACT;
-        if (HUD_STYLE_STRIP.equals(style) || HUD_STYLE_CARD.equals(style)) {
+        if (HUD_STYLE_TWO_LINE.equals(style) || HUD_STYLE_GRAPH.equals(style)) {
             normalized = style;
         }
         prefs.edit().putString(KEY_HUD_STYLE, normalized).apply();
     }
 
     public int getHudAlphaPct() {
-        return prefs.getInt(KEY_HUD_ALPHA_PCT, 85);
+        return clamp(prefs.getInt(KEY_HUD_ALPHA_PCT, 85), 40, 100);
     }
 
     public void setHudAlphaPct(int alphaPct) {
-        prefs.edit().putInt(KEY_HUD_ALPHA_PCT, clamp(alphaPct, 20, 100)).apply();
+        prefs.edit().putInt(KEY_HUD_ALPHA_PCT, clamp(alphaPct, 40, 100)).apply();
     }
 
     public int getHudTextSizeIdx() {
-        return prefs.getInt(KEY_HUD_TEXT_SIZE_IDX, 1);
+        return clamp(prefs.getInt(KEY_HUD_TEXT_SIZE_IDX, 1), 0, 2);
     }
 
     public void setHudTextSizeIdx(int idx) {
@@ -275,15 +275,15 @@ public final class AppPrefs {
     }
 
     public int getHudIntervalMs() {
-        return prefs.getInt(KEY_HUD_INTERVAL_MS, 500);
+        return clamp(prefs.getInt(KEY_HUD_INTERVAL_MS, 1000), 500, 2000);
     }
 
     public void setHudIntervalMs(int intervalMs) {
-        prefs.edit().putInt(KEY_HUD_INTERVAL_MS, clamp(intervalMs, 250, 2000)).apply();
+        prefs.edit().putInt(KEY_HUD_INTERVAL_MS, clamp(intervalMs, 500, 2000)).apply();
     }
 
     public boolean isHudPassthrough() {
-        return prefs.getBoolean(KEY_HUD_PASSTHROUGH, true);
+        return prefs.getBoolean(KEY_HUD_PASSTHROUGH, false);
     }
 
     public void setHudPassthrough(boolean passthrough) {
