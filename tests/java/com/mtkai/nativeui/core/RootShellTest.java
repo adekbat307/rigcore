@@ -1,0 +1,61 @@
+package com.mtkai.nativeui.core;
+
+import static com.mtkai.nativeui.TestRunner.assertEquals;
+import static com.mtkai.nativeui.TestRunner.assertFalse;
+import static com.mtkai.nativeui.TestRunner.assertTrue;
+
+public final class RootShellTest {
+
+    private RootShellTest() {
+    }
+
+    public static void testExecCapturesStdoutStderrAndExitCode() {
+        RootShell shell = new RootShell(new String[]{"sh"}, false);
+        try {
+            assertTrue(shell.isRootAvailable());
+            ShellExecutor.ExecResult ok = shell.exec("echo hello_em2; echo warn_em2 >&2", 3000L);
+            assertTrue(ok.isSuccess());
+            assertFalse(ok.timedOut());
+            assertEquals(0, ok.exitCode());
+            assertEquals("hello_em2", ok.stdout());
+            assertEquals("warn_em2", ok.stderr());
+
+            ShellExecutor.ExecResult fail = shell.exec("echo partial; (exit 42)", 3000L);
+            assertFalse(fail.isSuccess());
+            assertFalse(fail.timedOut());
+            assertEquals(42, fail.exitCode());
+            assertEquals("partial", fail.stdout());
+
+            ShellExecutor.ExecResult noNewline = shell.exec("printf 'no_nl'", 3000L);
+            assertTrue(noNewline.isSuccess());
+            assertEquals("no_nl", noNewline.stdout());
+        } finally {
+            shell.close();
+        }
+    }
+
+    public static void testTimeoutKillsAndRecoversSession() {
+        RootShell shell = new RootShell(new String[]{"sh"}, false);
+        try {
+            ShellExecutor.ExecResult timedOut = shell.exec("echo before; sleep 5", 250L);
+            assertTrue(timedOut.timedOut());
+            assertFalse(timedOut.isSuccess());
+            assertEquals(-1, timedOut.exitCode());
+
+            ShellExecutor.ExecResult after = shell.exec("echo recovered", 3000L);
+            assertTrue(after.isSuccess());
+            assertEquals("recovered", after.stdout());
+        } finally {
+            shell.close();
+        }
+    }
+
+    public static void testUnavailableBinaryCachesFalseUntilRecheck() {
+        RootShell shell = new RootShell(new String[]{"/nonexistent/em2_missing_su"}, true);
+        assertFalse(shell.isRootAvailable());
+        ShellExecutor.ExecResult res = shell.exec("id", 1000L);
+        assertFalse(res.isSuccess());
+        assertFalse(res.timedOut());
+        assertFalse(shell.recheckRoot());
+    }
+}

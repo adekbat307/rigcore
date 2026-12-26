@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark palette (Obsidian / Warm Amber) -->
+    <color name="em_dark_bg">#0E1012</color>
+    <color name="em_dark_surface">#15181C</color>
+    <color name="em_dark_surface_elevated">#1D2127</color>
+    <color name="em_dark_border">#262B33</color>
+    <color name="em_dark_text_primary">#ECEFF2</color>
+    <color name="em_dark_text_secondary">#8B949E</color>
+    <color name="em_dark_text_muted">#5C646E</color>
+    <color name="em_dark_accent">#E09638</color>
+    <color name="em_dark_accent_muted">#241C12</color>
+    <color name="em_dark_ok">#4EA879</color>
+    <color name="em_dark_warn">#E09638</color>
+    <color name="em_dark_danger">#D9534F</color>
+
+    <!-- Light palette (Paper / Warm Amber) -->
+    <color name="em_light_bg">#F4F3EE</color>
+    <color name="em_light_surface">#FFFFFF</color>
+    <color name="em_light_surface_elevated">#EAE8E1</color>
+    <color name="em_light_border">#D8D5CC</color>
+    <color name="em_light_text_primary">#141618</color>
+    <color name="em_light_text_secondary">#5A6068</color>
+    <color name="em_light_text_muted">#8A9098</color>
+    <color name="em_light_accent">#C2761B</color>
+    <color name="em_light_accent_muted">#F5E9D8</color>
+    <color name="em_light_ok">#2F855A</color>
+    <color name="em_light_warn">#C2761B</color>
+    <color name="em_light_danger">#C53030</color>
+</resources>
