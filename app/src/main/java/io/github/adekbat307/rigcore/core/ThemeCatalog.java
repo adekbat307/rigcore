@@ -45,10 +45,11 @@ public final class ThemeCatalog {
     }
 
     public enum SurfaceStyle {
-        INSTRUMENT("Прибор", "Чёткие 1px грани и инженерная сетка", 10f, 8f, 8f, 14, 1, false, false, true),
-        MIUI("MIUI / HyperOS", "Крупные скругления 20dp без рамок и мягкие карточки", 20f, 14f, 22f, 16, 0, false, false, false),
-        AOSP("Чистый Android", "Material You: капсульные кнопки и пилюля в навигации", 16f, 20f, 22f, 16, 1, true, false, false),
-        COLOROS("ColorOS", "Воздушный акваморфный стиль с акцентными полосами", 18f, 12f, 14f, 16, 1, false, true, false);
+        INSTRUMENT("Прибор", "Чёткие 1px грани и инженерная сетка", 10f, 8f, 8f, 14, 1, false, false, true, false),
+        MIUI("MIUI / HyperOS", "Крупные скругления 20dp без рамок и мягкие карточки", 20f, 14f, 22f, 16, 0, false, false, false, false),
+        AOSP("Чистый Android", "Material You: капсульные кнопки и пилюля в навигации", 16f, 20f, 22f, 16, 1, true, false, false, false),
+        COLOROS("ColorOS", "Воздушный акваморфный стиль с акцентными полосами", 18f, 12f, 14f, 16, 1, false, true, false, false),
+        GLASS("Стекло · Liquid Glass", "Аппаратное размытие обоев Android 12+ и матовые грани", 22f, 16f, 22f, 16, 1, true, false, false, true);
 
         public final String displayName;
         public final String subtitle;
@@ -60,6 +61,7 @@ public final class ThemeCatalog {
         public final boolean navPillIndicator;
         public final boolean accentSectionBar;
         public final boolean uppercaseHeaders;
+        public final boolean isGlass;
 
         SurfaceStyle(
                 String displayName,
@@ -71,7 +73,8 @@ public final class ThemeCatalog {
                 int borderWidthDp,
                 boolean navPillIndicator,
                 boolean accentSectionBar,
-                boolean uppercaseHeaders) {
+                boolean uppercaseHeaders,
+                boolean isGlass) {
             this.displayName = displayName;
             this.subtitle = subtitle;
             this.cardRadiusDp = cardRadiusDp;
@@ -82,6 +85,7 @@ public final class ThemeCatalog {
             this.navPillIndicator = navPillIndicator;
             this.accentSectionBar = accentSectionBar;
             this.uppercaseHeaders = uppercaseHeaders;
+            this.isGlass = isGlass;
         }
 
         public static SurfaceStyle fromId(String id) {

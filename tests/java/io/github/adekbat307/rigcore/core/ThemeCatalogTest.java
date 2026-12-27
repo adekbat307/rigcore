@@ -54,18 +54,23 @@ public final class ThemeCatalogTest {
         ThemeCatalog.SurfaceStyle miui = ThemeCatalog.SurfaceStyle.fromId("MIUI");
         ThemeCatalog.SurfaceStyle aosp = ThemeCatalog.SurfaceStyle.fromId("AOSP");
         ThemeCatalog.SurfaceStyle coloros = ThemeCatalog.SurfaceStyle.fromId("COLOROS");
+        ThemeCatalog.SurfaceStyle glass = ThemeCatalog.SurfaceStyle.fromId("GLASS");
 
-        assertEquals(4, ThemeCatalog.SurfaceStyle.values().length);
+        assertEquals(5, ThemeCatalog.SurfaceStyle.values().length);
         assertEquals(ThemeCatalog.SurfaceStyle.INSTRUMENT, inst);
         assertEquals(ThemeCatalog.SurfaceStyle.MIUI, miui);
         assertEquals(ThemeCatalog.SurfaceStyle.AOSP, aosp);
         assertEquals(ThemeCatalog.SurfaceStyle.COLOROS, coloros);
+        assertEquals(ThemeCatalog.SurfaceStyle.GLASS, glass);
 
         assertTrue(miui.cardRadiusDp >= 18f);
         assertTrue(miui.borderWidthDp == 0);
         assertTrue(aosp.navPillIndicator);
         assertTrue(aosp.controlRadiusDp >= 18f);
         assertTrue(coloros.accentSectionBar);
+        assertTrue(glass.isGlass);
+        assertTrue(glass.cardRadiusDp >= 20f);
+        assertFalse(inst.isGlass);
         assertTrue(inst.uppercaseHeaders);
         assertFalse(aosp.uppercaseHeaders);
 

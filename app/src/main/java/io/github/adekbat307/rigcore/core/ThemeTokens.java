@@ -147,6 +147,27 @@ public final class ThemeTokens {
         return dp * ctx.getResources().getDisplayMetrics().density;
     }
 
+    public static void applyGlassWindowBlur(Activity activity, boolean enabled, int radiusPx) {
+        if (activity == null) return;
+        Window window = activity.getWindow();
+        if (window == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                if (enabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                    window.setBackgroundBlurRadius(Math.max(16, radiusPx));
+                    WindowManager.LayoutParams lp = window.getAttributes();
+                    lp.setBlurBehindRadius(Math.max(16, radiusPx));
+                    window.setAttributes(lp);
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                    window.setBackgroundBlurRadius(0);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     @SuppressWarnings("deprecation")
     public static void applyEdgeToEdge(Activity activity, View root) {
         Window window = activity.getWindow();

@@ -74,8 +74,32 @@ public final class UiComponents {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = ThemeTokens.dp(ctx, p.style.sectionPaddingDp);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
+        if (p.style.isGlass) {
+            box.setBackground(makeGlassDrawable(ctx, p, p.style.cardRadiusDp, false));
+        } else {
+            box.setBackground(makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
+        }
         return box;
+    }
+
+    public static GradientDrawable makeGlassDrawable(
+            Context ctx,
+            ThemeTokens.Palette p,
+            float radiusDp,
+            boolean elevated) {
+        int baseRgb = (elevated ? p.surfaceElevated : p.surface) & 0x00FFFFFF;
+        int topAlpha = p.isDark ? (elevated ? 0xB8 : 0xA6) : (elevated ? 0xD2 : 0xBC);
+        int botAlpha = p.isDark ? (elevated ? 0x8F : 0x7A) : (elevated ? 0xB0 : 0x9C);
+        int topColor = (topAlpha << 24) | baseRgb;
+        int botColor = (botAlpha << 24) | baseRgb;
+        int rimColor = p.isDark ? 0x3DFFFFFF : 0x99FFFFFF;
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{topColor, botColor}
+        );
+        gd.setStroke(Math.max(1, ThemeTokens.dp(ctx, 1)), rimColor);
+        gd.setCornerRadius(ThemeTokens.dpF(ctx, radiusDp));
+        return gd;
     }
 
     public static GradientDrawable makeBorderedDrawable(Context ctx, int fillColor, int borderColor, float radiusDp) {
@@ -145,10 +169,19 @@ public final class UiComponents {
         btn.setPadding(hp, vp, hp, vp);
         if (primary) {
             btn.setTextColor(p.accentOnText);
-            btn.setBackground(makeStyledDrawable(ctx, p.accent, p.accent, 0, p.style.controlRadiusDp));
+            if (p.style.isGlass) {
+                int fill = (0xE6 << 24) | (p.accent & 0x00FFFFFF);
+                btn.setBackground(makeStyledDrawable(ctx, fill, 0x55FFFFFF, 1, p.style.controlRadiusDp));
+            } else {
+                btn.setBackground(makeStyledDrawable(ctx, p.accent, p.accent, 0, p.style.controlRadiusDp));
+            }
         } else {
             btn.setTextColor(p.textPrimary);
-            btn.setBackground(makeStyledDrawable(ctx, p.surfaceElevated, p.border, p.style.borderWidthDp, p.style.controlRadiusDp));
+            if (p.style.isGlass) {
+                btn.setBackground(makeGlassDrawable(ctx, p, p.style.controlRadiusDp, true));
+            } else {
+                btn.setBackground(makeStyledDrawable(ctx, p.surfaceElevated, p.border, p.style.borderWidthDp, p.style.controlRadiusDp));
+            }
         }
         btn.setOnClickListener(onClick);
         return btn;
@@ -229,7 +262,11 @@ public final class UiComponents {
             int pad = ThemeTokens.dp(ctx, 3);
             this.root.setPadding(pad, pad, pad, pad);
             int barFill = p.style == ThemeCatalog.SurfaceStyle.MIUI ? p.surfaceElevated : p.surface;
-            this.root.setBackground(makeStyledDrawable(ctx, barFill, p.border, p.style.borderWidthDp, p.style.segmentRadiusDp));
+            if (p.style.isGlass) {
+                this.root.setBackground(makeGlassDrawable(ctx, p, p.style.segmentRadiusDp, false));
+            } else {
+                this.root.setBackground(makeStyledDrawable(ctx, barFill, p.border, p.style.borderWidthDp, p.style.segmentRadiusDp));
+            }
             this.buttons = new TextView[labels.length];
 
             for (int i = 0; i < labels.length; i++) {
@@ -289,7 +326,11 @@ public final class UiComponents {
             this.root.setOrientation(LinearLayout.VERTICAL);
             int pad = ThemeTokens.dp(ctx, Math.max(11, p.style.sectionPaddingDp - 2));
             this.root.setPadding(pad, pad, pad, pad);
-            this.root.setBackground(makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
+            if (p.style.isGlass) {
+                this.root.setBackground(makeGlassDrawable(ctx, p, p.style.cardRadiusDp, false));
+            } else {
+                this.root.setBackground(makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
+            }
 
             TextView lbl = new TextView(ctx);
             lbl.setText(p.style.uppercaseHeaders ? label.toUpperCase() : label);

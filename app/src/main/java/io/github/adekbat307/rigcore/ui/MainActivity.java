@@ -98,9 +98,14 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         prefs = new AppPrefs(this);
-        setTheme(prefs.isDarkTheme() ? R.style.Theme_RigCore : R.style.Theme_RigCore_Light);
-        super.onCreate(savedInstanceState);
         palette = ThemeTokens.Palette.forPrefs(prefs);
+        if (palette.style.isGlass) {
+            setTheme(palette.isDark ? R.style.Theme_RigCore_Glass : R.style.Theme_RigCore_Glass_Light);
+        } else {
+            setTheme(palette.isDark ? R.style.Theme_RigCore : R.style.Theme_RigCore_Light);
+        }
+        super.onCreate(savedInstanceState);
+        ThemeTokens.applyGlassWindowBlur(this, palette.style.isGlass, 72);
         telemetryReader = new TelemetryReader(this, RootShell.getInstance());
 
         // Async root probe + crash-safe recovery of any orphaned HyperCool paused PIDs
@@ -126,7 +131,12 @@ public final class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(palette.bg);
+        if (palette.style.isGlass) {
+            int veilAlpha = palette.isDark ? 0x8C : 0x9E;
+            root.setBackgroundColor((veilAlpha << 24) | (palette.bg & 0x00FFFFFF));
+        } else {
+            root.setBackgroundColor(palette.bg);
+        }
 
         root.addView(buildTopBar());
 
@@ -136,12 +146,24 @@ public final class MainActivity extends Activity {
 
         View navDivider = new View(this);
         navDivider.setBackgroundColor(palette.border);
-        if (palette.style != ThemeCatalog.SurfaceStyle.MIUI) {
+        if (palette.style != ThemeCatalog.SurfaceStyle.MIUI && !palette.style.isGlass) {
             root.addView(navDivider, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(this, 1))));
         }
 
-        root.addView(buildBottomNavBar());
+        View bottomBar = buildBottomNavBar();
+        if (palette.style.isGlass) {
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            int m = ThemeTokens.dp(this, 12);
+            bLp.leftMargin = m;
+            bLp.rightMargin = m;
+            bLp.bottomMargin = ThemeTokens.dp(this, 8);
+            bLp.topMargin = ThemeTokens.dp(this, 4);
+            root.addView(bottomBar, bLp);
+        } else {
+            root.addView(bottomBar);
+        }
 
         dashboardTab = new DashboardTabView(this, prefs, palette, executor, new DashboardTabView.HostCallbacks() {
             @Override
@@ -227,7 +249,7 @@ public final class MainActivity extends Activity {
         titleCol.addView(title);
 
         TextView ver = new TextView(this);
-        ver.setText("2.3 · " + palette.style.displayName + " · " + palette.displayName);
+        ver.setText("2.4 · " + palette.style.displayName + " · " + palette.displayName);
         ver.setTextColor(palette.textMuted);
         ver.setTextSize(10f);
         ver.setTypeface(ThemeTokens.monoFont(this, false));
@@ -275,7 +297,11 @@ public final class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(palette.surface);
+        if (palette.style.isGlass) {
+            nav.setBackground(UiComponents.makeGlassDrawable(this, palette, 24f, true));
+        } else {
+            nav.setBackgroundColor(palette.surface);
+        }
         int vp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 6 : 4);
         int hp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 8 : 4);
         nav.setPadding(hp, vp, hp, vp);
@@ -361,7 +387,13 @@ public final class MainActivity extends Activity {
             navLabels[i].setTextColor(color);
             navLabels[i].setTypeface(ThemeTokens.uiFont(this, palette, active));
 
-            if (palette.style.navPillIndicator) {
+            if (palette.style.isGlass) {
+                int pillFill = (0x55 << 24) | (palette.accent & 0x00FFFFFF);
+                navIconPills[i].setBackground(active
+                        ? UiComponents.makeStyledDrawable(this, pillFill, 0x55FFFFFF, 1, 14f)
+                        : null);
+                navItems[i].setBackground(null);
+            } else if (palette.style.navPillIndicator) {
                 // Material You (AOSP) pill behind icon
                 navIconPills[i].setBackground(active
                         ? UiComponents.makeStyledDrawable(this, palette.accentMuted, palette.accent, 0, 14f)

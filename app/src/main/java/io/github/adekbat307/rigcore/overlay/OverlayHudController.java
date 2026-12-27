@@ -261,12 +261,36 @@ public final class OverlayHudController {
         ThemeTokens.Palette pal = ThemeTokens.Palette.forPrefs(prefs);
         int alpha = Math.round(prefs.getHudAlphaPct() * 255f / 100f);
         int baseRgb = pal.isDark ? (pal.surface & 0x00FFFFFF) : HUD_BG_RGB;
-        int bgColor = (alpha << 24) | baseRgb;
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(bgColor);
-        bg.setStroke(ThemeTokens.dp(ctx, 1), pal.isDark ? pal.border : HUD_BORDER);
-        bg.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.controlRadiusDp));
+        GradientDrawable bg;
+        if (pal.style.isGlass) {
+            int topA = Math.min(220, Math.round(alpha * 0.86f));
+            int botA = Math.min(235, alpha);
+            bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{(topA << 24) | baseRgb, (botA << 24) | baseRgb}
+            );
+            bg.setStroke(ThemeTokens.dp(ctx, 1), 0x4DFFFFFF);
+            bg.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.controlRadiusDp));
+        } else {
+            int bgColor = (alpha << 24) | baseRgb;
+            bg = new GradientDrawable();
+            bg.setColor(bgColor);
+            bg.setStroke(ThemeTokens.dp(ctx, 1), pal.isDark ? pal.border : HUD_BORDER);
+            bg.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.controlRadiusDp));
+        }
         root.setBackground(bg);
+        if (lp != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                if (pal.style.isGlass) {
+                    lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                    lp.setBlurBehindRadius(28);
+                } else {
+                    lp.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                    lp.setBlurBehindRadius(0);
+                }
+            } catch (Exception ignored) {
+            }
+        }
         if (sparklineView != null) {
             sparklineView.setPaletteColors(pal.ok, pal.warn, pal.danger, pal.border);
         }

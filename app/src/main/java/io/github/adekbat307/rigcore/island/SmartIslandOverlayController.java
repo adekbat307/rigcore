@@ -948,27 +948,48 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             leftLabel.setTextSize(mainSp);
             rightBadge.setTextSize(badgeSp);
 
-            if (cachedPillBg == null) {
-                cachedPillBg = new GradientDrawable();
-            }
-            int alphaByte = Math.round(bgAlphaPct * 255f / 100f);
-            int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle)
-                    ? (PILL_PURE_BLACK & 0x00FFFFFF)
-                    : (PILL_BG & 0x00FFFFFF);
-            int bgColor = (alphaByte << 24) | baseRgb;
-            cachedPillBg.setColor(bgColor);
-
-            if (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle) || borderDp <= 0) {
-                cachedPillBg.setStroke(0, 0);
-            } else if (AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(visualStyle)) {
-                cachedPillBg.setStroke(ThemeTokens.dp(ctx, borderDp), accent);
+            boolean isGlass = AppPrefs.ISLAND_STYLE_FROST_GLASS.equals(visualStyle);
+            if (isGlass) {
+                int topA = Math.round(Math.min(100, bgAlphaPct) * 205f / 100f);
+                int botA = Math.round(Math.min(100, bgAlphaPct) * 230f / 100f);
+                int topC = (topA << 24) | 0x1A222E;
+                int botC = (botA << 24) | 0x0B0E14;
+                cachedPillBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topC, botC});
+                int rim = expanded ? ((0x99 << 24) | (accent & 0x00FFFFFF)) : 0x55FFFFFF;
+                cachedPillBg.setStroke(Math.max(1, ThemeTokens.dp(ctx, Math.max(1, borderDp))), rim);
             } else {
-                cachedPillBg.setStroke(ThemeTokens.dp(ctx, borderDp), PILL_BORDER);
+                cachedPillBg = new GradientDrawable();
+                int alphaByte = Math.round(bgAlphaPct * 255f / 100f);
+                int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle)
+                        ? (PILL_PURE_BLACK & 0x00FFFFFF)
+                        : (PILL_BG & 0x00FFFFFF);
+                int bgColor = (alphaByte << 24) | baseRgb;
+                cachedPillBg.setColor(bgColor);
+
+                if (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle) || borderDp <= 0) {
+                    cachedPillBg.setStroke(0, 0);
+                } else if (AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(visualStyle)) {
+                    cachedPillBg.setStroke(ThemeTokens.dp(ctx, borderDp), accent);
+                } else {
+                    cachedPillBg.setStroke(ThemeTokens.dp(ctx, borderDp), PILL_BORDER);
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    if (isGlass) {
+                        layoutParams.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                        layoutParams.setBlurBehindRadius(36);
+                    } else {
+                        layoutParams.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                        layoutParams.setBlurBehindRadius(0);
+                    }
+                } catch (Exception ignored) {
+                }
             }
             if (currentCornerRadiusPx <= 0f) {
                 currentCornerRadiusPx = targetRadiusPx;
-                cachedPillBg.setCornerRadius(targetRadiusPx);
             }
+            cachedPillBg.setCornerRadius(currentCornerRadiusPx);
             rootContainer.setBackground(cachedPillBg);
         }
 

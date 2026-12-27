@@ -32,6 +32,8 @@ public final class PresetCatalogTest {
         assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.MIUI));
         assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.AOSP));
         assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.COLOROS));
+        assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.GLASS));
+        assertEquals("liquid_glass", PresetCatalog.styleTemplateById("liquid_glass").id);
     }
 
     public static void testIslandTemplatesHaveValidGeometryAndDistinctStyles() {
@@ -50,6 +52,8 @@ public final class PresetCatalogTest {
             assertTrue(p.textSizeIdx >= 0 && p.textSizeIdx <= 2);
         }
         assertEquals("hyperos_focus", PresetCatalog.islandTemplateById("hyperos_focus").id);
+        assertEquals("frost_glass", PresetCatalog.islandTemplateById("frost_glass").id);
+        assertEquals("FROST_GLASS", PresetCatalog.islandTemplateById("frost_glass").visualStyle);
     }
 
     public static void testPhonePresetsCoverBatteryBalanceGamingTurboNightAndCharge() {

@@ -283,11 +283,13 @@ public final class ModulesTabView {
         addSmallLabel(islandBox, "Стиль пилюли SmartIsland");
         String curVis = prefs.getIslandVisualStyle();
         int visIdx = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(curVis) ? 1
-                : (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(curVis) ? 2 : 0);
+                : (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(curVis) ? 2
+                : (AppPrefs.ISLAND_STYLE_FROST_GLASS.equals(curVis) ? 3 : 0));
         UiComponents.SegmentedBar visBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"Матовый", "Акцент", "Чистый OLED"}, visIdx, idx -> {
+                ctx, p, new String[]{"Матовый", "Акцент", "OLED", "Стекло"}, visIdx, idx -> {
             String style = idx == 1 ? AppPrefs.ISLAND_STYLE_ACCENT_RING
-                    : (idx == 2 ? AppPrefs.ISLAND_STYLE_MINIMAL_EDGE : AppPrefs.ISLAND_STYLE_CLASSIC_MATTE);
+                    : (idx == 2 ? AppPrefs.ISLAND_STYLE_MINIMAL_EDGE
+                    : (idx == 3 ? AppPrefs.ISLAND_STYLE_FROST_GLASS : AppPrefs.ISLAND_STYLE_CLASSIC_MATTE));
             prefs.setIslandVisualStyle(style);
             updateIslandPreview();
             reloadIsland();
@@ -527,7 +529,7 @@ public final class ModulesTabView {
         sysBox.addView(grantRootBtn, gLp);
 
         TextView about = new TextView(ctx);
-        about.setText("RigCore 2.3.0 · io.github.adekbat307.rigcore · GPL-3.0 · Без рекламы и SDK");
+        about.setText("RigCore 2.4.0 · io.github.adekbat307.rigcore · GPL-3.0 · Без рекламы и SDK");
         about.setTextColor(p.textMuted);
         about.setTextSize(11f);
         about.setTypeface(ThemeTokens.monoFont(ctx, false));
@@ -542,13 +544,25 @@ public final class ModulesTabView {
     private void updateIslandPreview() {
         if (islandPreviewPill == null) return;
         String vis = prefs.getIslandVisualStyle();
-        int alpha = Math.round(prefs.getIslandBgAlphaPct() * 255f / 100f);
-        int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0x000000 : 0x0A0B0D;
-        int fill = (alpha << 24) | baseRgb;
-        int strokeDp = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0 : prefs.getIslandBorderStrokeDp();
-        int borderColor = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(vis) ? p.accent : 0xFF262B33;
-        islandPreviewPill.setBackground(UiComponents.makeStyledDrawable(
-                ctx, fill, borderColor, strokeDp, prefs.getIslandCornerRadiusDp()));
+        if (AppPrefs.ISLAND_STYLE_FROST_GLASS.equals(vis)) {
+            int topA = Math.round(Math.min(100, prefs.getIslandBgAlphaPct()) * 205f / 100f);
+            int botA = Math.round(Math.min(100, prefs.getIslandBgAlphaPct()) * 230f / 100f);
+            android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{(topA << 24) | 0x1A222E, (botA << 24) | 0x0B0E14}
+            );
+            gd.setStroke(Math.max(1, ThemeTokens.dp(ctx, Math.max(1, prefs.getIslandBorderStrokeDp()))), 0x55FFFFFF);
+            gd.setCornerRadius(ThemeTokens.dpF(ctx, prefs.getIslandCornerRadiusDp()));
+            islandPreviewPill.setBackground(gd);
+        } else {
+            int alpha = Math.round(prefs.getIslandBgAlphaPct() * 255f / 100f);
+            int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0x000000 : 0x0A0B0D;
+            int fill = (alpha << 24) | baseRgb;
+            int strokeDp = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0 : prefs.getIslandBorderStrokeDp();
+            int borderColor = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(vis) ? p.accent : 0xFF262B33;
+            islandPreviewPill.setBackground(UiComponents.makeStyledDrawable(
+                    ctx, fill, borderColor, strokeDp, prefs.getIslandCornerRadiusDp()));
+        }
 
         int idx = prefs.getIslandTextSizeIdx();
         float mainSp = idx == 0 ? 11f : (idx == 2 ? 14f : 12.5f);

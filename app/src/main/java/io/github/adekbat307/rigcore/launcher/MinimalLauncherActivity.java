@@ -112,6 +112,7 @@ public final class MinimalLauncherActivity extends Activity {
         buildUi();
         setContentView(rootFrame);
         ThemeTokens.applyEdgeToEdge(this, rootFrame);
+        ThemeTokens.applyGlassWindowBlur(this, palette.style.isGlass, 56);
         applyBackdrop();
 
         gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
@@ -281,7 +282,11 @@ public final class MinimalLauncherActivity extends Activity {
     }
 
     private void applyBackdrop() {
-        if (prefs.isLauncherUseWallpaper()) {
+        if (palette.style.isGlass) {
+            int alpha = palette.isDark ? 0x7A : 0x94;
+            rootFrame.setBackgroundColor((alpha << 24) | (palette.bg & 0x00FFFFFF));
+            drawerContainer.setBackgroundColor((0xCC << 24) | (palette.bg & 0x00FFFFFF));
+        } else if (prefs.isLauncherUseWallpaper()) {
             int alpha = Math.round(prefs.getLauncherDimPct() * 255f / 100f);
             rootFrame.setBackgroundColor(Color.argb(alpha, 14, 16, 18));
             drawerContainer.setBackgroundColor(Color.argb(Math.max(alpha, 230), 14, 16, 18));

@@ -145,6 +145,24 @@ public final class PresetCatalog {
 
     private static final List<StyleTemplate> STYLE_TEMPLATES = Collections.unmodifiableList(Arrays.asList(
             new StyleTemplate(
+                    "liquid_glass",
+                    "Liquid Glass · Стекло",
+                    "Режим стекла (живой Blur обоев) · Полночь/Кобальт · Стрелка · Rubik",
+                    ThemeCatalog.ID_MIDNIGHT_COBALT,
+                    ThemeCatalog.SurfaceStyle.GLASS,
+                    ThemeCatalog.FontPack.RUBIK,
+                    true
+            ),
+            new StyleTemplate(
+                    "frost_glass_day",
+                    "Frost Glass · Светлое стекло",
+                    "Светлое матовое стекло (Blur обоев) · Песчаник · Плитки · Inter",
+                    ThemeCatalog.ID_SANDSTONE_DAY,
+                    ThemeCatalog.SurfaceStyle.GLASS,
+                    ThemeCatalog.FontPack.INTER,
+                    false
+            ),
+            new StyleTemplate(
                     "hyperos_turbo",
                     "HyperOS · Game Turbo",
                     "Оболочка MIUI/HyperOS · Карбон/Рубин · Режим Стрелка · Rubik",
@@ -201,6 +219,13 @@ public final class PresetCatalog {
     ));
 
     private static final List<IslandTemplate> ISLAND_TEMPLATES = Collections.unmodifiableList(Arrays.asList(
+            new IslandTemplate(
+                    "frost_glass",
+                    "Frost Glass (Стекло Blur)",
+                    "Настоящий Android 12+ Blur за пилюлей · Стеклянная грань · Пружина",
+                    "FROST_GLASS", "SPRING", "AUTO_YIELD",
+                    true, 232, 36, 22, 84, 1, 1, 6, false, true
+            ),
             new IslandTemplate(
                     "hyperos_focus",
                     "HyperOS Focus (Крылья)",

@@ -23,6 +23,7 @@ public final class AppPrefs {
     public static final String ISLAND_STYLE_CLASSIC_MATTE = "CLASSIC_MATTE";
     public static final String ISLAND_STYLE_ACCENT_RING = "ACCENT_RING";
     public static final String ISLAND_STYLE_MINIMAL_EDGE = "MINIMAL_EDGE";
+    public static final String ISLAND_STYLE_FROST_GLASS = "FROST_GLASS";
 
     public static final String ISLAND_ANIM_SPRING = "SPRING";
     public static final String ISLAND_ANIM_SMOOTH = "SMOOTH";
@@ -205,7 +206,9 @@ public final class AppPrefs {
 
     public String getIslandVisualStyle() {
         String s = prefs.getString(KEY_ISLAND_VISUAL_STYLE, ISLAND_STYLE_CLASSIC_MATTE);
-        if (ISLAND_STYLE_ACCENT_RING.equals(s) || ISLAND_STYLE_MINIMAL_EDGE.equals(s)) {
+        if (ISLAND_STYLE_ACCENT_RING.equals(s)
+                || ISLAND_STYLE_MINIMAL_EDGE.equals(s)
+                || ISLAND_STYLE_FROST_GLASS.equals(s)) {
             return s;
         }
         return ISLAND_STYLE_CLASSIC_MATTE;
@@ -213,7 +216,9 @@ public final class AppPrefs {
 
     public void setIslandVisualStyle(String style) {
         String norm = ISLAND_STYLE_CLASSIC_MATTE;
-        if (ISLAND_STYLE_ACCENT_RING.equals(style) || ISLAND_STYLE_MINIMAL_EDGE.equals(style)) {
+        if (ISLAND_STYLE_ACCENT_RING.equals(style)
+                || ISLAND_STYLE_MINIMAL_EDGE.equals(style)
+                || ISLAND_STYLE_FROST_GLASS.equals(style)) {
             norm = style;
         }
         prefs.edit().putString(KEY_ISLAND_VISUAL_STYLE, norm).apply();
