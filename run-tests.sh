@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export JAVA_HOME="${JAVA_HOME:-/data/user/0/com.agy/files/usr/lib/jvm/java-21-openjdk}"
-export PATH="$JAVA_HOME/bin:/data/user/0/com.agy/files/usr/bin:$PATH"
-export HOME="${HOME:-/data/user/0/com.agy/files}"
+if [ -z "${JAVA_HOME:-}" ] && [ -d "/data/user/0/com.agy/files/usr/lib/jvm/java-21-openjdk" ]; then
+    export JAVA_HOME="/data/user/0/com.agy/files/usr/lib/jvm/java-21-openjdk"
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+if [ -d "/data/user/0/com.agy/files/usr/bin" ]; then
+    export PATH="/data/user/0/com.agy/files/usr/bin:$PATH"
+fi
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAIN_JAVA_DIR="$PROJECT_DIR/app/src/main/java"
 TEST_JAVA_DIR="$PROJECT_DIR/tests/java"
-TEST_CACHE_DIR="/data/user/0/com.agy/files/.cache/extreme-manager-2-tests"
+CACHE_BASE="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}"
+TEST_CACHE_DIR="${RIGCORE_TEST_CACHE:-$CACHE_BASE/rigcore-tests}"
 CLASSES_DIR="$TEST_CACHE_DIR/classes"
 SOURCES_FILE="$TEST_CACHE_DIR/sources.txt"
 CLASSES_LIST_FILE="$TEST_CACHE_DIR/test_classes.txt"
@@ -79,4 +86,4 @@ echo "Compiling pure-JVM sources and tests..."
 javac --release 17 -encoding UTF-8 -Xlint:all -d "$CLASSES_DIR" "@$SOURCES_FILE"
 
 echo "Running ${#TEST_CLASSES[@]} test class(es)..."
-java -cp "$CLASSES_DIR" com.mtkai.nativeui.TestRunner "${TEST_CLASSES[@]}"
+java "-Drigcore.project.root=$PROJECT_DIR" -cp "$CLASSES_DIR" io.github.adekbat307.rigcore.TestRunner "${TEST_CLASSES[@]}"

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Extreme Manager</string>
-    <string name="launcher_name">Extreme Minimal</string>
-    <string name="accessibility_service_label">Extreme Manager (Игры и SmartIsland)</string>
+    <string name="app_name">RigCore</string>
+    <string name="launcher_name">RigCore Minimal</string>
+    <string name="accessibility_service_label">RigCore (Игры и SmartIsland)</string>
     <string name="accessibility_service_description">Определяет активные игры для Game Space, отслеживает системный DynamicIslandWindow (HyperOS) и отображает SmartIsland вокруг выреза камеры без чтения текста экрана.</string>
-    <string name="notification_listener_label">Extreme Manager (Уведомления и медиа)</string>
+    <string name="notification_listener_label">RigCore (Уведомления и медиа)</string>
     <string name="core_service_subtype">Оверлей FPS/температуры и управление профилями Game Space</string>
 </resources>

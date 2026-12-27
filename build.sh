@@ -1,26 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export JAVA_HOME="${JAVA_HOME:-/data/user/0/com.agy/files/usr/lib/jvm/java-21-openjdk}"
-export PATH="$JAVA_HOME/bin:/data/user/0/com.agy/files/usr/bin:$PATH"
-export HOME="${HOME:-/data/user/0/com.agy/files}"
+if [ -z "${JAVA_HOME:-}" ] && [ -d "/data/user/0/com.agy/files/usr/lib/jvm/java-21-openjdk" ]; then
+    export JAVA_HOME="/data/user/0/com.agy/files/usr/lib/jvm/java-21-openjdk"
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+if [ -d "/data/user/0/com.agy/files/usr/bin" ]; then
+    export PATH="/data/user/0/com.agy/files/usr/bin:$PATH"
+fi
 
-ANDROID_JAR="${ANDROID_JAR:-/data/user/0/com.agy/files/android-sdk/platforms/android-35/android.jar}"
+if [ -z "${ANDROID_JAR:-}" ]; then
+    for candidate in \
+        "${ANDROID_SDK_ROOT:-}/platforms/android-35/android.jar" \
+        "${ANDROID_HOME:-}/platforms/android-35/android.jar" \
+        "${HOME:-}/android-sdk/platforms/android-35/android.jar" \
+        "/data/user/0/com.agy/files/android-sdk/platforms/android-35/android.jar"; do
+        if [ -f "$candidate" ]; then
+            ANDROID_JAR="$candidate"
+            break
+        fi
+    done
+fi
+
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAIN_DIR="$PROJECT_DIR/app/src/main"
 MANIFEST="$MAIN_DIR/AndroidManifest.xml"
 RES_DIR="$MAIN_DIR/res"
 JAVA_DIR="$MAIN_DIR/java"
 
-CACHE_DIR="/data/user/0/com.agy/files/.cache/extreme-manager-2-build"
-KEYSTORE="$CACHE_DIR/debug.keystore"
+CACHE_BASE="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}"
+CACHE_DIR="${RIGCORE_BUILD_CACHE:-$CACHE_BASE/rigcore-build}"
+KEYSTORE="${RIGCORE_KEYSTORE:-$CACHE_DIR/debug.keystore}"
 WORK_DIR="$CACHE_DIR/work"
 DIST_DIR="$PROJECT_DIR/dist"
-DIST_APK="$DIST_DIR/ExtremeManager-2.1.0.apk"
-DOC_COPY_APK="/storage/emulated/0/Documents/ExtremeManager-2.1.0.apk"
+DIST_APK="$DIST_DIR/RigCore-2.1.0.apk"
 
-if [ ! -f "$ANDROID_JAR" ]; then
-    echo "ERROR: ANDROID_JAR not found at $ANDROID_JAR" >&2
+if [ -z "${ANDROID_JAR:-}" ] || [ ! -f "$ANDROID_JAR" ]; then
+    echo "ERROR: ANDROID_JAR not found. Set ANDROID_JAR or ANDROID_SDK_ROOT (android-35)." >&2
     exit 1
 fi
 
@@ -91,7 +109,7 @@ PY
 
 zipalign -f -p 4 "$WORK_DIR/unsigned.apk" "$WORK_DIR/aligned.apk"
 
-echo "[6/6] Signing APK with local debug keystore..."
+echo "[6/6] Signing APK..."
 if [ ! -f "$KEYSTORE" ]; then
     keytool -genkeypair \
         -keystore "$KEYSTORE" \
@@ -101,7 +119,7 @@ if [ ! -f "$KEYSTORE" ]; then
         -keyalg RSA \
         -keysize 2048 \
         -validity 10000 \
-        -dname "CN=ExtremeManager2 Debug,O=MTKAI,C=RU"
+        -dname "CN=RigCore Debug,O=RigCore,C=RU"
 fi
 
 rm -f "$DIST_APK" "$DIST_APK.idsig"
@@ -119,7 +137,12 @@ if [ "$APK_BYTES" -ge 5242880 ]; then
     echo "ERROR: APK size $APK_BYTES bytes exceeds 5 MB limit!" >&2
     exit 1
 fi
-cp -f "$DIST_APK" "$DOC_COPY_APK"
 
-ls -lh "$DIST_APK" "$DOC_COPY_APK"
+if [ -n "${RIGCORE_EXPORT_DIR:-}" ] && [ -d "$RIGCORE_EXPORT_DIR" ]; then
+    cp -f "$DIST_APK" "$RIGCORE_EXPORT_DIR/RigCore-2.1.0.apk"
+elif [ -d "/storage/emulated/0/Documents" ]; then
+    cp -f "$DIST_APK" "/storage/emulated/0/Documents/RigCore-2.1.0.apk"
+fi
+
+ls -lh "$DIST_APK"
 echo "Build complete: $DIST_APK ($APK_BYTES bytes)"
