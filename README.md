@@ -1,8 +1,12 @@
+![RigCore 0.1-beta Banner](docs/banner.jpg)
+
 # RigCore (`0.1-beta`)
 
 Нативная системная Linux-утилита для Android (MediaTek / HyperOS и устройства с Root / temp root) в стиле **Arch Linux / Linux Mint / `btop`** — без рекламы, трекеров, сторонних SDK и лишней визуальной мишуры. Собирается напрямую инструментами Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`) без Gradle.
 
-> Native Linux-inspired Android hardware & telemetry suite (`btop` meters, thermal limit control, kernel tweaks, Game Space, SmartIsland, HUD, Minimal Launcher) — zero external dependencies, licensed under **GPL-3.0**.
+> Native Linux-inspired Android hardware & telemetry suite (`btop` meters, thermal limit control, UFS 4.0 / F2FS flash optimization, RAM/MGLRU tuning, Touch Boost, Game Space, SmartIsland, HUD, Minimal Launcher, built-in `man` reference) — zero external dependencies, licensed under **GPL-3.0**.
+
+**Скачать APK:** [GitHub Releases (`v0.1-beta`)](https://github.com/adekbat307/rigcore/releases/latest)
 
 ## Возможности
 
