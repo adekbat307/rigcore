@@ -104,6 +104,27 @@ public final class PermissionHelper {
         return nm != null && nm.isNotificationPolicyAccessGranted();
     }
 
+    public static boolean ensureAccessibilityEnabledViaRoot(Context ctx, ShellExecutor shell) {
+        if (isAccessibilityEnabled(ctx)) {
+            return true;
+        }
+        if (shell == null || !shell.isRootAvailable()) {
+            return false;
+        }
+        String pkg = ctx.getPackageName();
+        if (!CommandSanitizer.isValidPackageName(pkg)) {
+            return false;
+        }
+        String accComp = pkg + "/" + RigCoreAccessibilityService.class.getName();
+        String nlsComp = pkg + "/" + SmartNotificationListener.class.getName();
+        String cmd =
+                "cmd notification allow_listener " + nlsComp + " 2>/dev/null; "
+                + "cur_acc=$(settings get secure enabled_accessibility_services 2>/dev/null); "
+                + "case \"$cur_acc\" in *" + accComp + "*) ;; null|'') settings put secure enabled_accessibility_services \"" + accComp + "\" ;; *) settings put secure enabled_accessibility_services \"$cur_acc:" + accComp + "\" ;; esac; "
+                + "settings put secure accessibility_enabled 1 2>/dev/null";
+        return shell.exec(cmd, 4000L).isSuccess();
+    }
+
     public static boolean grantAllViaRoot(Context ctx, ShellExecutor shell) {
         if (shell == null || !shell.isRootAvailable()) {
             return false;

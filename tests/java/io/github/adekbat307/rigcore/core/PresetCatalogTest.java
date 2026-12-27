@@ -31,6 +31,9 @@ public final class PresetCatalogTest {
             assertTrue(p.textSizeIdx >= 0 && p.textSizeIdx <= 2);
         }
         assertEquals("hyperos_focus", PresetCatalog.islandTemplateById("hyperos_focus").id);
+        assertTrue(PresetCatalog.islandTemplateById("hyperos_focus").showIdle);
+        assertTrue(PresetCatalog.islandTemplateById("ios_classic").showIdle);
+        assertFalse(PresetCatalog.islandTemplateById("stealth_gamer").showIdle);
     }
 
     public static void testPhonePresetsCoverBatteryBalanceGamingTurboNightAndCharge() {

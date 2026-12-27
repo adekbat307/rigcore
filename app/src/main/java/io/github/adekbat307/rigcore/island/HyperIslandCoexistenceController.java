@@ -96,7 +96,7 @@ public final class HyperIslandCoexistenceController {
     }
 
     public boolean shouldYieldToHyperIsland(IslandModels.HyperMode mode, long nowMs) {
-        if (mode == IslandModels.HyperMode.ALWAYS_ON) {
+        if (mode != IslandModels.HyperMode.AUTO_YIELD) {
             return false;
         }
         if (hyperWindowCurrentlyActive) {
@@ -125,7 +125,7 @@ public final class HyperIslandCoexistenceController {
             return false;
         }
         if (input.notif != null && input.notif.isAliveAt(nowMs) && !keyguardLocked) {
-            boolean skipForFocus = input.notif.isHyperOsFocus && mode != IslandModels.HyperMode.ALWAYS_ON;
+            boolean skipForFocus = input.notif.isHyperOsFocus && mode == IslandModels.HyperMode.AUTO_YIELD;
             if (!skipForFocus) return true;
         }
         if (input.chargingBt != null && input.chargingBt.isAliveAt(nowMs)) return true;
@@ -156,7 +156,7 @@ public final class HyperIslandCoexistenceController {
 
         IslandModels.NotifInfo effectiveNotif = null;
         if (input.notif != null && input.notif.isAliveAt(nowMs)) {
-            boolean skipForFocus = input.notif.isHyperOsFocus && mode != IslandModels.HyperMode.ALWAYS_ON;
+            boolean skipForFocus = input.notif.isHyperOsFocus && mode == IslandModels.HyperMode.AUTO_YIELD;
             // Lockscreen privacy: never display notification bodies while locked
             if (!skipForFocus && !keyguardLocked) {
                 effectiveNotif = input.notif;

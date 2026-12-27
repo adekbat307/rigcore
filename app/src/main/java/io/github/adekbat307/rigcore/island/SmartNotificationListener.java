@@ -204,10 +204,17 @@ public final class SmartNotificationListener extends NotificationListenerService
         int state = ps != null ? ps.getState() : PlaybackState.STATE_NONE;
         MediaMetadata meta = best.getMetadata();
         String title = meta != null ? safeString(meta.getString(MediaMetadata.METADATA_KEY_TITLE)) : "";
+        if (title.isEmpty() && meta != null) {
+            title = safeString(meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+        }
         String artist = meta != null ? safeString(meta.getString(MediaMetadata.METADATA_KEY_ARTIST)) : "";
         if (title.isEmpty()) {
-            SmartIslandBus.getInstance().postMedia(null, null);
-            return;
+            if (state == PlaybackState.STATE_PLAYING) {
+                title = resolveAppLabel(best.getPackageName());
+            } else {
+                SmartIslandBus.getInstance().postMedia(null, null);
+                return;
+            }
         }
         Bitmap art = extractSmallArtwork(meta);
         SmartIslandBus.getInstance().postMedia(

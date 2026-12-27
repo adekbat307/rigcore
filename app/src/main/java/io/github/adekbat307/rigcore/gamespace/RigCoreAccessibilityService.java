@@ -79,8 +79,10 @@ public final class RigCoreAccessibilityService extends AccessibilityService {
                         dynamicIslandVisible = true;
                     }
                     if (w.getType() == AccessibilityWindowInfo.TYPE_SYSTEM
-                            && bounds.height() > 350
-                            && (title.contains("Notification") || title.contains("Шторка") || title.contains("ControlCenter"))) {
+                            && (w.isActive() || w.isFocused())
+                            && bounds.height() > 600
+                            && !title.contains("ModalWindowManager")
+                            && (title.contains("NotificationShade") || title.contains("Шторка") || title.contains("ControlCenter"))) {
                         shadeOpen = true;
                     }
                 }

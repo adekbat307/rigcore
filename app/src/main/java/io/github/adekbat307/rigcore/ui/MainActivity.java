@@ -16,6 +16,7 @@ import android.widget.Toast;
 import io.github.adekbat307.rigcore.R;
 import io.github.adekbat307.rigcore.core.AppPrefs;
 import io.github.adekbat307.rigcore.core.CoreForegroundService;
+import io.github.adekbat307.rigcore.core.PermissionHelper;
 import io.github.adekbat307.rigcore.core.ReferenceCatalog;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeCatalog;
@@ -115,6 +116,9 @@ public final class MainActivity extends Activity {
                     new File(getFilesDir(), "hypercool_paused_pids.txt")
             ).recoverOrphanedPausedPids();
             if (rootOk) {
+                if (prefs.isIslandEnabled() || prefs.isGameSpaceEnabled()) {
+                    PermissionHelper.ensureAccessibilityEnabledViaRoot(MainActivity.this, RootShell.getInstance());
+                }
                 ThermalControlEngine.ThermalState ts = ThermalControlEngine.readState(RootShell.getInstance());
                 if (ts.available) {
                     sessionThermalProfile = ts.inferredProfile;

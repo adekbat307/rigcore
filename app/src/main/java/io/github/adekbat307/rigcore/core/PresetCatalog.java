@@ -119,28 +119,28 @@ public final class PresetCatalog {
             new IslandTemplate(
                     "hyperos_focus",
                     "HyperOS Focus (Крылья)",
-                    "Сплит вокруг камеры · Акцентная рамка 1dp · Уступает HyperIsland",
+                    "Сплит вокруг камеры · Акцентная рамка 1dp · Виден в простое · Уступает HyperIsland",
                     "ACCENT_RING", "SMOOTH", "AUTO_YIELD",
-                    true, 224, 34, 18, 96, 1, 1, 5, false, true
+                    true, 224, 34, 18, 96, 1, 1, 5, true, true
             ),
             new IslandTemplate(
                     "ios_classic",
                     "OLED Classic (Пилюля)",
-                    "Монолитная чёрная капсула OLED · Пружинный морфинг · Без рамки",
+                    "Монолитная чёрная капсула OLED · Пружинный морфинг · Видна вокруг камеры",
                     "MINIMAL_EDGE", "SPRING", "AUTO_YIELD",
-                    false, 152, 34, 20, 100, 0, 1, 5, false, true
+                    false, 152, 34, 20, 100, 0, 1, 5, true, true
             ),
             new IslandTemplate(
                     "originos_atomic",
                     "Atomic Capsule (Широкий)",
                     "Широкая матовая капсула 258dp · Пружина · Автоскрытие 8с",
                     "CLASSIC_MATTE", "SPRING", "AUTO_YIELD",
-                    true, 258, 38, 22, 95, 1, 1, 8, false, true
+                    true, 258, 38, 22, 95, 1, 1, 8, true, true
             ),
             new IslandTemplate(
                     "stealth_gamer",
-                    "Stealth OLED (Компакт)",
-                    "Компактный OLED 184×28dp · Быстрая 145мс · Скрыт в играх",
+                    "Stealth OLED (Только события)",
+                    "Компактный OLED 184×28dp · Скрыт в простое и играх · Появляется на событиях",
                     "MINIMAL_EDGE", "SNAPPY", "AUTO_YIELD",
                     true, 184, 28, 16, 100, 0, 0, 4, false, true
             ),

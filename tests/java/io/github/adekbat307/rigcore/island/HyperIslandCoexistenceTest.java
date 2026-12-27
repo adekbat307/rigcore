@@ -61,6 +61,10 @@ public final class HyperIslandCoexistenceTest {
         IslandModels.IslandRenderState autoYield = fsm.computeEffectiveState(input, IslandModels.HyperMode.AUTO_YIELD, 1200L);
         assertFalse(autoYield.visible);
 
+        IslandModels.IslandRenderState suppress = fsm.computeEffectiveState(input, IslandModels.HyperMode.SUPPRESS_HYPER, 1200L);
+        assertTrue(suppress.visible, "SUPPRESS_HYPER must display HyperOS focus notifications");
+        assertEquals(IslandModels.IslandSlot.NOTIFICATION, suppress.primarySlot);
+
         IslandModels.IslandRenderState alwaysOn = fsm.computeEffectiveState(input, IslandModels.HyperMode.ALWAYS_ON, 1200L);
         assertTrue(alwaysOn.visible);
         assertEquals(IslandModels.IslandSlot.NOTIFICATION, alwaysOn.primarySlot);
@@ -72,6 +76,8 @@ public final class HyperIslandCoexistenceTest {
 
         fsm.updateHyperIslandWindow(true, 1000L);
         assertTrue(fsm.shouldYieldToHyperIsland(IslandModels.HyperMode.AUTO_YIELD, 1000L));
+        assertFalse(fsm.shouldYieldToHyperIsland(IslandModels.HyperMode.SUPPRESS_HYPER, 1000L),
+                "SUPPRESS_HYPER must not yield to DynamicIslandWindow");
         assertFalse(fsm.shouldYieldToHyperIsland(IslandModels.HyperMode.ALWAYS_ON, 1000L));
 
         fsm.updateHyperIslandWindow(false, 2000L);

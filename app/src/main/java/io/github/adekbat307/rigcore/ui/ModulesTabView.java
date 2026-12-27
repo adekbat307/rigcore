@@ -207,6 +207,22 @@ public final class ModulesTabView {
         islandSw.toggle.setOnCheckedChangeListener((b, checked) -> {
             if (bindingIslandSwitch) return;
             if (checked && !PermissionHelper.isAccessibilityEnabled(ctx)) {
+                if (RootShell.getInstance().peekRootAvailable()) {
+                    prefs.setIslandEnabled(true);
+                    executor.execute(() -> {
+                        PermissionHelper.ensureAccessibilityEnabledViaRoot(ctx, RootShell.getInstance());
+                        rootScroll.postDelayed(() -> {
+                            reloadIsland();
+                            RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
+                            if (acc != null && acc.getIslandController() != null) {
+                                acc.getIslandController().postTestBanner();
+                            }
+                            refreshPermissions();
+                        }, 600L);
+                    });
+                    Toast.makeText(ctx, "Подключение службы SmartIsland через Root...", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 bindingIslandSwitch = true;
                 b.setChecked(false);
                 bindingIslandSwitch = false;
@@ -215,16 +231,42 @@ public final class ModulesTabView {
             }
             prefs.setIslandEnabled(checked);
             reloadIsland();
+            if (checked) {
+                RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
+                if (acc != null && acc.getIslandController() != null) {
+                    acc.getIslandController().postTestBanner();
+                }
+            }
             rootScroll.postDelayed(this::refreshPermissions, 250L);
         });
         islandBox.addView(islandSw.root);
 
-        TextView testBtn = UiComponents.makeButton(ctx, p, "Тест острова", true, v -> {
+        TextView testBtn = UiComponents.makeButton(ctx, p, "Тест острова / Переподключить", true, v -> {
             RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
             SmartIslandOverlayController ctrl = acc != null ? acc.getIslandController() : null;
-            if (ctrl == null || !prefs.isIslandEnabled()) {
-                Toast.makeText(ctx, "Сначала включите SmartIsland и спецвозможности", Toast.LENGTH_SHORT).show();
+            if (ctrl == null) {
+                if (RootShell.getInstance().peekRootAvailable()) {
+                    prefs.setIslandEnabled(true);
+                    executor.execute(() -> {
+                        PermissionHelper.ensureAccessibilityEnabledViaRoot(ctx, RootShell.getInstance());
+                        rootScroll.postDelayed(() -> {
+                            RigCoreAccessibilityService bound = RigCoreAccessibilityService.getInstance();
+                            if (bound != null && bound.getIslandController() != null) {
+                                bound.reloadIslandSettings();
+                                bound.getIslandController().postTestBanner();
+                            }
+                            refreshPermissions();
+                        }, 700L);
+                    });
+                    Toast.makeText(ctx, "Переподключение SmartIsland через Root...", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Toast.makeText(ctx, "Включите спецвозможности (или «Выдать через Root» ниже)", Toast.LENGTH_SHORT).show();
                 return;
+            }
+            if (!prefs.isIslandEnabled()) {
+                prefs.setIslandEnabled(true);
+                reloadIsland();
             }
             ctrl.postTestBanner();
             rootScroll.postDelayed(this::refreshPermissions, 200L);
@@ -586,6 +628,10 @@ public final class ModulesTabView {
             prefs.applyIslandTemplate(tpl);
             updateIslandPreview();
             reloadIsland();
+            RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
+            if (acc != null && acc.getIslandController() != null) {
+                acc.getIslandController().postTestBanner();
+            }
             Toast.makeText(ctx, "Шаблон SmartIsland: " + tpl.name, Toast.LENGTH_SHORT).show();
             if (themeCallback != null) themeCallback.onThemeChanged();
         });

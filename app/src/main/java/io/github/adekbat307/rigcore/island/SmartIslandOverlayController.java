@@ -58,7 +58,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
     private static final long YIELD_ANIM_MS = 140L;
     private static final long HYPER_PROBE_MIN_INTERVAL_MS = 700L;
     private static final String DUMPSYS_HYPER_CMD =
-            "dumpsys window windows 2>/dev/null | awk '/DynamicIslandWindow/,/isOnScreen=/'";
+            "dumpsys window windows 2>/dev/null | awk '/Window #[0-9]+ .*DynamicIslandWindow/{f=1;print;next} f&&/^  Window #[0-9]+/{exit} f{print}'";
 
     private static final int PILL_BG = 0xFF0A0B0D;
     private static final int PILL_PURE_BLACK = 0xFF000000;
@@ -396,7 +396,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
 
     private void triggerThrottledHyperProbe() {
         IslandModels.HyperMode mode = IslandModels.HyperMode.fromPref(prefs.getIslandHyperMode());
-        if (mode == IslandModels.HyperMode.ALWAYS_ON || !shell.peekRootAvailable() || bgExecutor == null) {
+        if (mode != IslandModels.HyperMode.AUTO_YIELD || !shell.peekRootAvailable() || bgExecutor == null) {
             return;
         }
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
@@ -430,7 +430,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
                         String val = cur.isSuccess() ? cur.stdout.trim() : "1";
                         prefs.setSavedSupportDynamicIsland("0".equals(val) ? "0" : "1");
                     }
-                    shell.exec("settings put secure support_dynamic_island 0", 1500L);
+                    shell.exec("settings put secure support_dynamic_island 0; settings put global support_dynamic_island 0", 1500L);
                 });
             } catch (Exception ignored) {
             }
@@ -444,7 +444,10 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         if (toRestore == null || !shell.peekRootAvailable()) return;
         prefs.setSavedSupportDynamicIsland(null);
         final String safeVal = "0".equals(toRestore) ? "0" : "1";
-        new Thread(() -> shell.exec("settings put secure support_dynamic_island " + safeVal, 1500L), "rigcore-hyper-restore").start();
+        new Thread(() -> shell.exec(
+                "settings put secure support_dynamic_island " + safeVal
+                        + "; settings put global support_dynamic_island " + safeVal,
+                1500L), "rigcore-hyper-restore").start();
     }
 
     private void refreshRenderState() {

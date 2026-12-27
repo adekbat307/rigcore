@@ -348,7 +348,7 @@ public final class AppPrefs {
     }
 
     public boolean isIslandShowIdle() {
-        return prefs.getBoolean(KEY_ISLAND_SHOW_IDLE, false);
+        return prefs.getBoolean(KEY_ISLAND_SHOW_IDLE, true);
     }
 
     public void setIslandShowIdle(boolean showIdle) {

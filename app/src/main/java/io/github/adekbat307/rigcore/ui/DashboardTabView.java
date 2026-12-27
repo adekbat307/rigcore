@@ -390,6 +390,24 @@ public final class DashboardTabView {
         islandRow.toggle.setOnCheckedChangeListener((btn, checked) -> {
             if (bindingSwitches) return;
             if (checked && !PermissionHelper.isAccessibilityEnabled(ctx)) {
+                if (RootShell.getInstance().peekRootAvailable()) {
+                    prefs.setIslandEnabled(true);
+                    executor.execute(() -> {
+                        PermissionHelper.ensureAccessibilityEnabledViaRoot(ctx, RootShell.getInstance());
+                        rootScroll.postDelayed(() -> {
+                            RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
+                            if (acc != null) {
+                                acc.reloadIslandSettings();
+                                if (acc.getIslandController() != null) {
+                                    acc.getIslandController().postTestBanner();
+                                }
+                            }
+                            refreshState();
+                        }, 600L);
+                    });
+                    Toast.makeText(ctx, "Подключение службы SmartIsland через Root...", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 bindingSwitches = true;
                 btn.setChecked(false);
                 bindingSwitches = false;
@@ -401,6 +419,9 @@ public final class DashboardTabView {
             RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
             if (acc != null) {
                 acc.reloadIslandSettings();
+                if (checked && acc.getIslandController() != null) {
+                    acc.getIslandController().postTestBanner();
+                }
             }
         });
         modBox.addView(islandRow.root);
