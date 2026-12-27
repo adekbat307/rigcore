@@ -24,7 +24,7 @@ import java.util.Set;
 public final class SmartNotificationListener extends NotificationListenerService
         implements SmartIslandBus.MediaTransportDelegate {
 
-    private static final long NOTIF_DISPLAY_MS = 4000L;
+    private static final long DEFAULT_NOTIF_DISPLAY_MS = 5000L;
 
     private AppPrefs prefs;
     private MediaSessionManager mediaSessionManager;
@@ -105,8 +105,9 @@ public final class SmartNotificationListener extends NotificationListenerService
         String appName = resolveAppLabel(pkg);
         String title = rawTitle.isEmpty() ? appName : rawTitle;
         long now = System.currentTimeMillis();
+        long durMs = prefs != null ? (prefs.getIslandNotifAutoHideSec() * 1000L) : DEFAULT_NOTIF_DISPLAY_MS;
         SmartIslandBus.getInstance().postNotification(new IslandModels.NotifInfo(
-                sbn.getKey(), pkg, title, text, isFocus, now, now + NOTIF_DISPLAY_MS
+                sbn.getKey(), pkg, title, text, isFocus, now, now + durMs
         ));
     }
 

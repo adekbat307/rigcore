@@ -2,6 +2,7 @@ package io.github.adekbat307.rigcore.island;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
@@ -28,6 +29,9 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -87,7 +91,10 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
     private int lastAppliedWidth = -1;
     private int lastAppliedX = Integer.MIN_VALUE;
     private int lastAppliedY = Integer.MIN_VALUE;
+    private float currentCornerRadiusPx = 0f;
     private String lastAppliedStyleKey = "";
+    private IslandModels.IslandSlot lastRenderedSlot = IslandModels.IslandSlot.IDLE;
+    private ValueAnimator morphAnimator;
     private volatile HardwareModels.TelemetrySnapshot latestTelemetry;
     private volatile String liveDiagnosticStatus = "Ожидание событий";
 
@@ -108,12 +115,13 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         public void run() {
             if (!attached) return;
             updateTimerTick();
-            if (equalizerView != null && equalizerView.getVisibility() == View.VISIBLE) {
+            boolean eqActive = equalizerView != null && equalizerView.getVisibility() == View.VISIBLE;
+            if (eqActive) {
                 equalizerView.step();
             }
             refreshRenderState();
             if (timerRunning || currentlyShown) {
-                mainHandler.postDelayed(this, 400L);
+                mainHandler.postDelayed(this, eqActive ? 120L : 400L);
             }
         }
     };
@@ -176,8 +184,9 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
 
     public void postTestBanner() {
         long now = System.currentTimeMillis();
+        long durMs = prefs.getIslandNotifAutoHideSec() * 1000L;
         SmartIslandBus.getInstance().postChargingBt(
-                new IslandModels.ChargingBtInfo("SmartIsland 2.1", "Вырез · Тест", now, now + 4500L)
+                new IslandModels.ChargingBtInfo("RigCore 2.2", "Сплит · Пружина", now, now + durMs)
         );
     }
 
@@ -224,6 +233,10 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
     public void detach() {
         mainHandler.post(() -> {
             if (!attached) return;
+            if (morphAnimator != null) {
+                morphAnimator.cancel();
+                morphAnimator = null;
+            }
             mainHandler.removeCallbacks(tickRunnable);
             mainHandler.removeCallbacks(yieldProbeRunnable);
             SmartIslandBus.getInstance().removeListener(this);
@@ -425,7 +438,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         if (toRestore == null || !shell.peekRootAvailable()) return;
         prefs.setSavedSupportDynamicIsland(null);
         final String safeVal = "0".equals(toRestore) ? "0" : "1";
-        new Thread(() -> shell.exec("settings put secure support_dynamic_island " + safeVal, 1500L), "em2-hyper-restore").start();
+        new Thread(() -> shell.exec("settings put secure support_dynamic_island " + safeVal, 1500L), "rigcore-hyper-restore").start();
     }
 
     private void refreshRenderState() {
@@ -465,6 +478,8 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         mainHandler.removeCallbacks(yieldProbeRunnable);
         liveDiagnosticStatus = "Активен · " + state.primarySlot.name();
         triggerThrottledHyperProbe();
+        boolean slotChanged = currentlyShown && state.primarySlot != lastRenderedSlot;
+        lastRenderedSlot = state.primarySlot;
         bindStateToViews(state);
         if (!currentlyShown) {
             currentlyShown = true;
@@ -472,6 +487,9 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         } else {
             rootContainer.setVisibility(View.VISIBLE);
             setTouchable(true);
+            if (slotChanged) {
+                pulseSlotChange();
+            }
         }
     }
 
@@ -543,16 +561,27 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             leftIconView.setImageResource(R.drawable.ic_dashboard);
             leftIconView.setColorFilter(accent);
             leftIconView.setVisibility(View.VISIBLE);
-            leftLabel.setText("EM 2.1");
+            leftLabel.setText("RigCore");
             rightBadge.setVisibility(View.GONE);
         }
 
+        boolean wasExpandedVisible = expandedBox.getVisibility() == View.VISIBLE;
         if (expanded) {
             expandedBox.setVisibility(View.VISIBLE);
             if (quickPanelMode) {
                 rebuildQuickPanelContent();
             } else {
                 rebuildExpandedSlotContent(state, accent);
+            }
+            if (!wasExpandedVisible) {
+                expandedBox.setAlpha(0f);
+                expandedBox.setTranslationY(-ThemeTokens.dpF(ctx, 6f));
+                expandedBox.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(animDurationMs())
+                        .setInterpolator(new DecelerateInterpolator(1.5f))
+                        .start();
             }
         } else {
             expandedBox.setVisibility(View.GONE);
@@ -756,7 +785,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         equalizerView = new EqualizerBarsView(ctx);
         equalizerView.setVisibility(View.GONE);
         LinearLayout.LayoutParams eqLp = new LinearLayout.LayoutParams(
-                ThemeTokens.dp(ctx, 18), ThemeTokens.dp(ctx, 14));
+                ThemeTokens.dp(ctx, 26), ThemeTokens.dp(ctx, 16));
         eqLp.leftMargin = ThemeTokens.dp(ctx, 6);
         compactRow.addView(equalizerView, eqLp);
 
@@ -832,42 +861,108 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         return lp;
     }
 
+    private long animDurationMs() {
+        String anim = prefs.getIslandAnimStyle();
+        if (AppPrefs.ISLAND_ANIM_SNAPPY.equals(anim)) return 145L;
+        if (AppPrefs.ISLAND_ANIM_SMOOTH.equals(anim)) return 260L;
+        return 300L; // SPRING
+    }
+
+    private Interpolator animInterpolator() {
+        String anim = prefs.getIslandAnimStyle();
+        if (AppPrefs.ISLAND_ANIM_SPRING.equals(anim)) {
+            return new OvershootInterpolator(1.1f);
+        }
+        return new DecelerateInterpolator(1.8f);
+    }
+
     private void updateWindowPositionAndStyleIfChanged() {
         if (!attached || layoutParams == null || rootContainer == null) return;
-        int minSplitW = prefs.isIslandSplitCutout() ? 200 : 136;
-        int targetWidthDp = expanded ? Math.max(288, prefs.getIslandWidthDp()) : Math.max(minSplitW, prefs.getIslandWidthDp());
+        int minSplitW = prefs.isIslandSplitCutout() ? 204 : 136;
+        int targetWidthDp = expanded ? Math.max(304, prefs.getIslandWidthDp()) : Math.max(minSplitW, prefs.getIslandWidthDp());
         int targetWidthPx = ThemeTokens.dp(ctx, targetWidthDp);
         int targetHeightPx = ThemeTokens.dp(ctx, prefs.getIslandHeightDp());
 
         String visualStyle = prefs.getIslandVisualStyle();
         int accent = ThemeTokens.Palette.forPrefs(prefs).accent;
-        float radius = expanded ? 22f : prefs.getIslandCornerRadiusDp();
-        String styleKey = visualStyle + "|" + accent + "|" + radius + "|" + expanded + "|" + targetHeightPx;
+        float radiusDp = expanded ? 24f : prefs.getIslandCornerRadiusDp();
+        float targetRadiusPx = ThemeTokens.dpF(ctx, radiusDp);
+        int bgAlphaPct = prefs.getIslandBgAlphaPct();
+        int borderDp = prefs.getIslandBorderStrokeDp();
+        int textIdx = prefs.getIslandTextSizeIdx();
+        String styleKey = visualStyle + "|" + accent + "|" + radiusDp + "|" + expanded
+                + "|" + targetHeightPx + "|" + bgAlphaPct + "|" + borderDp + "|" + textIdx;
 
         if (!styleKey.equals(lastAppliedStyleKey)) {
             lastAppliedStyleKey = styleKey;
             compactRow.setMinimumHeight(targetHeightPx);
+            float mainSp = textIdx == 0 ? 11f : (textIdx == 2 ? 14f : 12.5f);
+            float badgeSp = textIdx == 0 ? 10f : (textIdx == 2 ? 12.5f : 11f);
+            leftLabel.setTextSize(mainSp);
+            rightBadge.setTextSize(badgeSp);
+
             if (cachedPillBg == null) {
                 cachedPillBg = new GradientDrawable();
             }
-            if (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle)) {
-                cachedPillBg.setColor(PILL_PURE_BLACK);
+            int alphaByte = Math.round(bgAlphaPct * 255f / 100f);
+            int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle)
+                    ? (PILL_PURE_BLACK & 0x00FFFFFF)
+                    : (PILL_BG & 0x00FFFFFF);
+            int bgColor = (alphaByte << 24) | baseRgb;
+            cachedPillBg.setColor(bgColor);
+
+            if (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(visualStyle) || borderDp <= 0) {
                 cachedPillBg.setStroke(0, 0);
             } else if (AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(visualStyle)) {
-                cachedPillBg.setColor(PILL_BG);
-                cachedPillBg.setStroke(ThemeTokens.dp(ctx, 1), accent);
+                cachedPillBg.setStroke(ThemeTokens.dp(ctx, borderDp), accent);
             } else {
-                cachedPillBg.setColor(PILL_BG);
-                cachedPillBg.setStroke(ThemeTokens.dp(ctx, 1), PILL_BORDER);
+                cachedPillBg.setStroke(ThemeTokens.dp(ctx, borderDp), PILL_BORDER);
             }
-            cachedPillBg.setCornerRadius(ThemeTokens.dpF(ctx, radius));
+            if (currentCornerRadiusPx <= 0f) {
+                currentCornerRadiusPx = targetRadiusPx;
+                cachedPillBg.setCornerRadius(targetRadiusPx);
+            }
             rootContainer.setBackground(cachedPillBg);
         }
 
-        layoutParams.width = targetWidthPx;
         applyCutoutGeometry(layoutParams);
+        boolean posChanged = (layoutParams.x != lastAppliedX || layoutParams.y != lastAppliedY);
+        boolean widthChanged = (lastAppliedWidth > 0 && targetWidthPx != lastAppliedWidth);
 
-        if (layoutParams.width != lastAppliedWidth || layoutParams.x != lastAppliedX || layoutParams.y != lastAppliedY) {
+        if (widthChanged && currentlyShown) {
+            final int startW = layoutParams.width > 0 ? layoutParams.width : lastAppliedWidth;
+            final float startR = currentCornerRadiusPx > 0f ? currentCornerRadiusPx : targetRadiusPx;
+            if (morphAnimator != null) {
+                morphAnimator.cancel();
+            }
+            lastAppliedWidth = targetWidthPx;
+            lastAppliedX = layoutParams.x;
+            lastAppliedY = layoutParams.y;
+            morphAnimator = ValueAnimator.ofFloat(0f, 1f);
+            morphAnimator.setDuration(animDurationMs());
+            morphAnimator.setInterpolator(animInterpolator());
+            morphAnimator.addUpdateListener(anim -> {
+                if (!attached || rootContainer == null || layoutParams == null || wm == null) return;
+                float t = (float) anim.getAnimatedValue();
+                int curW = Math.max(ThemeTokens.dp(ctx, 96), Math.round(startW + (targetWidthPx - startW) * t));
+                float curR = Math.max(ThemeTokens.dpF(ctx, 8f), startR + (targetRadiusPx - startR) * t);
+                currentCornerRadiusPx = curR;
+                if (cachedPillBg != null) {
+                    cachedPillBg.setCornerRadius(curR);
+                }
+                layoutParams.width = curW;
+                try {
+                    wm.updateViewLayout(rootContainer, layoutParams);
+                } catch (Exception ignored) {
+                }
+            });
+            morphAnimator.start();
+        } else if (layoutParams.width != targetWidthPx || posChanged || Math.abs(currentCornerRadiusPx - targetRadiusPx) > 0.5f) {
+            layoutParams.width = targetWidthPx;
+            currentCornerRadiusPx = targetRadiusPx;
+            if (cachedPillBg != null) {
+                cachedPillBg.setCornerRadius(targetRadiusPx);
+            }
             lastAppliedWidth = layoutParams.width;
             lastAppliedX = layoutParams.x;
             lastAppliedY = layoutParams.y;
@@ -913,21 +1008,61 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         setTouchable(true);
         rootContainer.animate().cancel();
         rootContainer.setAlpha(0f);
-        rootContainer.setScaleX(0.92f);
-        rootContainer.setScaleY(0.92f);
+        rootContainer.setScaleX(0.84f);
+        rootContainer.setScaleY(0.84f);
+        rootContainer.setTranslationY(-ThemeTokens.dpF(ctx, 10f));
         rootContainer.setVisibility(View.VISIBLE);
-        rootContainer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(YIELD_ANIM_MS).setListener(null).start();
+        rootContainer.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(animDurationMs())
+                .setInterpolator(animInterpolator())
+                .setListener(null)
+                .start();
+    }
+
+    private void pulseSlotChange() {
+        rootContainer.animate().cancel();
+        rootContainer.animate()
+                .scaleX(1.045f)
+                .scaleY(1.035f)
+                .setDuration(110L)
+                .setInterpolator(new DecelerateInterpolator())
+                .setListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        if (rootContainer != null && currentlyShown) {
+                            rootContainer.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .setDuration(160L)
+                                    .setInterpolator(animInterpolator())
+                                    .setListener(null)
+                                    .start();
+                        }
+                    }
+                })
+                .start();
     }
 
     private void animateHide() {
         setTouchable(false);
         rootContainer.animate().cancel();
-        rootContainer.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(YIELD_ANIM_MS)
+        rootContainer.animate()
+                .alpha(0f)
+                .scaleX(0.86f)
+                .scaleY(0.86f)
+                .translationY(-ThemeTokens.dpF(ctx, 8f))
+                .setDuration(YIELD_ANIM_MS)
+                .setInterpolator(new DecelerateInterpolator())
                 .setListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
                         if (!currentlyShown && rootContainer != null) {
                             rootContainer.setVisibility(View.GONE);
+                            rootContainer.setTranslationY(0f);
                         }
                     }
                 }).start();
@@ -996,13 +1131,13 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
 
     private static final class EqualizerBarsView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int phase = 0;
+        private double phaseRad = 0.0;
 
         EqualizerBarsView(Context context) {
             super(context);
             paint.setColor(0xFFE09638);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(ThemeTokens.dpF(context, 2f));
+            paint.setStrokeWidth(ThemeTokens.dpF(context, 2.2f));
         }
 
         void setBarColor(int color) {
@@ -1011,7 +1146,10 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         }
 
         void step() {
-            phase = (phase + 1) % 6;
+            phaseRad += 0.65;
+            if (phaseRad > Math.PI * 20.0) {
+                phaseRad -= Math.PI * 20.0;
+            }
             invalidate();
         }
 
@@ -1021,16 +1159,15 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
-            float[] heights = {
-                    (phase % 3 == 0) ? 0.9f : 0.4f,
-                    (phase % 2 == 0) ? 0.5f : 0.95f,
-                    (phase % 3 == 2) ? 0.85f : 0.35f
-            };
-            float gap = w / 4f;
-            for (int i = 0; i < 3; i++) {
+            final int bars = 5;
+            float gap = w / (float) (bars + 1);
+            float centerY = h * 0.5f;
+            float maxHalf = Math.max(2f, h * 0.44f);
+            for (int i = 0; i < bars; i++) {
+                double wave = 0.5 + 0.5 * Math.sin(phaseRad + i * 1.15);
+                float halfH = (float) (maxHalf * (0.24 + 0.76 * wave));
                 float x = gap * (i + 1);
-                float bh = h * heights[i];
-                canvas.drawLine(x, h - bh, x, h, paint);
+                canvas.drawLine(x, centerY - halfH, x, centerY + halfH, paint);
             }
         }
     }

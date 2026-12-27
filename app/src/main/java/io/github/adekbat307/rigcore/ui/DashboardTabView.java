@@ -3,6 +3,7 @@ package io.github.adekbat307.rigcore.ui;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -13,8 +14,8 @@ import io.github.adekbat307.rigcore.core.CoreForegroundService;
 import io.github.adekbat307.rigcore.core.PermissionHelper;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
-import io.github.adekbat307.rigcore.gamespace.RigCoreAccessibilityService;
 import io.github.adekbat307.rigcore.gamespace.GameProfileStore;
+import io.github.adekbat307.rigcore.gamespace.RigCoreAccessibilityService;
 import io.github.adekbat307.rigcore.hardware.CpuParser;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
@@ -40,6 +41,9 @@ public final class DashboardTabView {
     private final HostCallbacks callbacks;
 
     private final ScrollView rootScroll;
+    private LinearLayout tilesContainer;
+    private LinearLayout gaugeCard;
+    private PerformanceGaugeView gaugeView;
     private UiComponents.MetricTile fpsTile;
     private UiComponents.MetricTile tempTile;
     private UiComponents.MetricTile cpuTile;
@@ -97,6 +101,7 @@ public final class DashboardTabView {
         int count = store.loadAll().size();
         gameRow.toggle.setChecked(prefs.isGameSpaceEnabled());
         gameRow.subtitleView.setText("Добавлено игр: " + count + " · Пауза HyperCool в играх");
+        applyDashboardViewMode();
         bindingSwitches = false;
     }
 
@@ -129,6 +134,9 @@ public final class DashboardTabView {
                 snap.ramTotalMb / 1024.0
         ));
 
+        if (gaugeView != null) {
+            gaugeView.updateSnapshot(snap);
+        }
         graphView.pushSample(snap.cpuLoadPct, snap.gpuLoadPct);
 
         if (!userPickedRefresh && refreshBar != null) {
@@ -138,6 +146,16 @@ public final class DashboardTabView {
                     break;
                 }
             }
+        }
+    }
+
+    private void applyDashboardViewMode() {
+        boolean gauge = prefs.isDashboardGaugeMode();
+        if (tilesContainer != null) {
+            tilesContainer.setVisibility(gauge ? View.GONE : View.VISIBLE);
+        }
+        if (gaugeCard != null) {
+            gaugeCard.setVisibility(gauge ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -152,7 +170,7 @@ public final class DashboardTabView {
         rootRow.setOrientation(LinearLayout.HORIZONTAL);
         rootRow.setGravity(Gravity.CENTER_VERTICAL);
         rootRow.setPadding(ThemeTokens.dp(ctx, 12), ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 10));
-        rootRow.setBackground(UiComponents.makeBorderedDrawable(ctx, p.surface, p.border, p.style.cardRadiusDp));
+        rootRow.setBackground(UiComponents.makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
 
         rootStatusBanner = new TextView(ctx);
         rootStatusBanner.setTextColor(p.textSecondary);
@@ -176,8 +194,26 @@ public final class DashboardTabView {
 
         content.addView(UiComponents.makeSectionTitle(ctx, p, "Телеметрия в реальном времени"));
 
-        // 2x2 Metric Grid
+        // Mode switcher: Tiles vs Xiaomi-style Needle Tachometer
+        UiComponents.SegmentedBar viewModeBar = new UiComponents.SegmentedBar(
+                ctx, p,
+                new String[]{"Плитки", "Режим Стрелка"},
+                prefs.isDashboardGaugeMode() ? 1 : 0,
+                idx -> {
+                    prefs.setDashboardGaugeMode(idx == 1);
+                    applyDashboardViewMode();
+                }
+        );
+        LinearLayout.LayoutParams vmLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vmLp.bottomMargin = ThemeTokens.dp(ctx, 10);
+        content.addView(viewModeBar.root, vmLp);
+
+        // Mode A: 2x2 Metric Grid
         int gap = ThemeTokens.dp(ctx, 10);
+        tilesContainer = new LinearLayout(ctx);
+        tilesContainer.setOrientation(LinearLayout.VERTICAL);
+
         LinearLayout row1 = new LinearLayout(ctx);
         row1.setOrientation(LinearLayout.HORIZONTAL);
         fpsTile = new UiComponents.MetricTile(ctx, p, "Частота кадров", "— FPS", "FPSGO · — Hz");
@@ -186,7 +222,7 @@ public final class DashboardTabView {
         tileLeft.rightMargin = gap;
         row1.addView(fpsTile.root, tileLeft);
         row1.addView(tempTile.root, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(row1);
+        tilesContainer.addView(row1);
 
         LinearLayout row2 = new LinearLayout(ctx);
         row2.setOrientation(LinearLayout.HORIZONTAL);
@@ -199,7 +235,15 @@ public final class DashboardTabView {
         tileLeft2.rightMargin = gap;
         row2.addView(cpuTile.root, tileLeft2);
         row2.addView(gpuRamTile.root, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        content.addView(row2, r2Lp);
+        tilesContainer.addView(row2, r2Lp);
+        content.addView(tilesContainer);
+
+        // Mode B: Xiaomi-style Analog Needle Gauge
+        gaugeCard = UiComponents.makeSurfaceSection(ctx, p);
+        gaugeView = new PerformanceGaugeView(ctx, p);
+        gaugeCard.addView(gaugeView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 268)));
+        content.addView(gaugeCard);
 
         // Live Graph container
         LinearLayout graphBox = UiComponents.makeSurfaceSection(ctx, p);

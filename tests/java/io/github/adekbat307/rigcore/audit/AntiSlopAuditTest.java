@@ -42,7 +42,9 @@ public final class AntiSlopAuditTest {
         String[] requiredFiles = {
                 "java/io/github/adekbat307/rigcore/core/PermissionHelper.java",
                 "java/io/github/adekbat307/rigcore/core/ThemeCatalog.java",
+                "java/io/github/adekbat307/rigcore/hardware/ThermalControlEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalStressEngine.java",
+                "java/io/github/adekbat307/rigcore/ui/PerformanceGaugeView.java",
                 "java/io/github/adekbat307/rigcore/ui/UiComponents.java",
                 "java/io/github/adekbat307/rigcore/ui/DashboardTabView.java",
                 "java/io/github/adekbat307/rigcore/ui/HardwareTabView.java",
@@ -83,11 +85,12 @@ public final class AntiSlopAuditTest {
                 Files.readAllBytes(APP_MAIN.resolve("AndroidManifest.xml")), StandardCharsets.UTF_8
         );
         assertTrue(manifest.contains("package=\"io.github.adekbat307.rigcore\""));
-        assertTrue(manifest.contains("android:versionCode=\"210\""));
-        assertTrue(manifest.contains("android:versionName=\"2.1.0\""));
+        assertTrue(manifest.contains("android:versionCode=\"220\""));
+        assertTrue(manifest.contains("android:versionName=\"2.2.0\""));
         assertTrue(manifest.contains("MinimalLauncherActivity"));
         assertTrue(manifest.contains("android:enabled=\"false\""));
         assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.allThemes().size() == 6);
+        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.SurfaceStyle.values().length == 4);
 
         Path licensePath = PROJECT_ROOT.resolve("LICENSE");
         assertTrue(Files.exists(licensePath), "LICENSE file must exist");

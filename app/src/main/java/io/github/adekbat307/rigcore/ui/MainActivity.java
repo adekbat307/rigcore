@@ -19,10 +19,11 @@ import io.github.adekbat307.rigcore.core.CoreForegroundService;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeCatalog;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
-import io.github.adekbat307.rigcore.gamespace.RigCoreAccessibilityService;
 import io.github.adekbat307.rigcore.gamespace.HyperCoolBridge;
+import io.github.adekbat307.rigcore.gamespace.RigCoreAccessibilityService;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
 import io.github.adekbat307.rigcore.hardware.TelemetryReader;
+import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -40,8 +41,10 @@ public final class MainActivity extends Activity {
     private FrameLayout contentHost;
     private TextView rootPill;
     private LinearLayout[] navItems;
+    private FrameLayout[] navIconPills;
     private ImageView[] navIcons;
     private TextView[] navLabels;
+    private View[] navAccentBars;
 
     private DashboardTabView dashboardTab;
     private HardwareTabView hardwareTab;
@@ -49,12 +52,25 @@ public final class MainActivity extends Activity {
     private ModulesTabView modulesTab;
 
     private int currentTab = 0;
+    private volatile ThermalControlEngine.ThermalProfile sessionThermalProfile = ThermalControlEngine.ThermalProfile.STOCK;
 
     private final Runnable liveTick = new Runnable() {
         @Override
         public void run() {
             executor.execute(() -> {
                 HardwareModels.TelemetrySnapshot snap = telemetryReader.readSnapshot();
+                boolean safetyTriggered = false;
+                if (snap != null && snap.rootBacked
+                        && ThermalControlEngine.shouldTriggerSafetyFallback(
+                                snap.battery.batteryTempC,
+                                snap.battery.cpuPeakTempC,
+                                sessionThermalProfile,
+                                prefs.isThermalSafetyGuardEnabled())) {
+                    ThermalControlEngine.applyProfile(RootShell.getInstance(), ThermalControlEngine.ThermalProfile.STOCK);
+                    sessionThermalProfile = ThermalControlEngine.ThermalProfile.STOCK;
+                    safetyTriggered = true;
+                }
+                final boolean alertSafety = safetyTriggered;
                 mainHandler.post(() -> {
                     if (dashboardTab != null) {
                         dashboardTab.updateTelemetry(snap);
@@ -63,6 +79,16 @@ public final class MainActivity extends Activity {
                         hardwareTab.updateTelemetry(snap);
                     }
                     updateRootPill(snap != null && snap.rootBacked);
+                    if (alertSafety) {
+                        Toast.makeText(
+                                MainActivity.this,
+                                "Автозащита от перегрева: термоконтроль возвращён в Сток",
+                                Toast.LENGTH_LONG
+                        ).show();
+                        if (currentTab == 1 && hardwareTab != null) {
+                            hardwareTab.reloadActiveSubTab();
+                        }
+                    }
                 });
             });
             mainHandler.postDelayed(this, 1000L);
@@ -77,13 +103,19 @@ public final class MainActivity extends Activity {
         palette = ThemeTokens.Palette.forPrefs(prefs);
         telemetryReader = new TelemetryReader(this, RootShell.getInstance());
 
-        // Async root probe + crash-safe recovery of any orphaned HyperCool paused PIDs (never block UI thread)
+        // Async root probe + crash-safe recovery of any orphaned HyperCool paused PIDs
         executor.execute(() -> {
             boolean rootOk = RootShell.getInstance().recheckRoot();
             new HyperCoolBridge(
                     RootShell.getInstance(),
                     new File(getFilesDir(), "hypercool_paused_pids.txt")
             ).recoverOrphanedPausedPids();
+            if (rootOk) {
+                ThermalControlEngine.ThermalState ts = ThermalControlEngine.readState(RootShell.getInstance());
+                if (ts.available) {
+                    sessionThermalProfile = ts.inferredProfile;
+                }
+            }
             mainHandler.post(() -> {
                 updateRootPill(rootOk);
                 if (dashboardTab != null) dashboardTab.refreshState();
@@ -104,8 +136,10 @@ public final class MainActivity extends Activity {
 
         View navDivider = new View(this);
         navDivider.setBackgroundColor(palette.border);
-        root.addView(navDivider, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(this, 1))));
+        if (palette.style != ThemeCatalog.SurfaceStyle.MIUI) {
+            root.addView(navDivider, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(this, 1))));
+        }
 
         root.addView(buildBottomNavBar());
 
@@ -121,7 +155,7 @@ public final class MainActivity extends Activity {
                 selectTab(3);
             }
         });
-        hardwareTab = new HardwareTabView(this, palette, executor);
+        hardwareTab = new HardwareTabView(this, prefs, palette, executor, prof -> sessionThermalProfile = prof);
         gameSpaceTab = new GameSpaceTabView(this, prefs, palette, executor);
         modulesTab = new ModulesTabView(this, prefs, palette, executor, this::recreate);
 
@@ -172,21 +206,21 @@ public final class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         int hp = ThemeTokens.dp(this, 16);
-        int vp = ThemeTokens.dp(this, 12);
+        int vp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 14 : 12);
         bar.setPadding(hp, vp, hp, vp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
-        title.setText("RIGCORE");
+        title.setText(palette.style.uppercaseHeaders ? "RIGCORE" : "RigCore");
         title.setTextColor(palette.textPrimary);
-        title.setTextSize(16f);
+        title.setTextSize(palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 20f : 17f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setLetterSpacing(0.06f);
+        title.setLetterSpacing(palette.style.uppercaseHeaders ? 0.08f : 0.01f);
         titleCol.addView(title);
 
         TextView ver = new TextView(this);
-        ver.setText("2.1 · " + palette.displayName);
+        ver.setText("2.2 · " + palette.style.displayName + " · " + palette.displayName);
         ver.setTextColor(palette.textMuted);
         ver.setTextSize(10f);
         ver.setTypeface(Typeface.MONOSPACE);
@@ -202,7 +236,8 @@ public final class MainActivity extends Activity {
         int rpH = ThemeTokens.dp(this, 10);
         int rpV = ThemeTokens.dp(this, 5);
         rootPill.setPadding(rpH, rpV, rpH, rpV);
-        rootPill.setBackground(UiComponents.makeBorderedDrawable(this, palette.surface, palette.border, palette.style.controlRadiusDp));
+        rootPill.setBackground(UiComponents.makeStyledDrawable(
+                this, palette.surface, palette.border, palette.style.borderWidthDp, palette.style.controlRadiusDp));
         bar.addView(rootPill);
 
         ImageView themeBtn = new ImageView(this);
@@ -232,14 +267,20 @@ public final class MainActivity extends Activity {
     private View buildBottomNavBar() {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.setBackgroundColor(palette.surface);
-        nav.setMinimumHeight(ThemeTokens.dp(this, 60));
+        int vp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 6 : 4);
+        int hp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 8 : 4);
+        nav.setPadding(hp, vp, hp, vp);
+        nav.setMinimumHeight(ThemeTokens.dp(this, 64));
 
         String[] titles = {"Обзор", "Железо", "Игры", "Модули"};
         int[] icons = {R.drawable.ic_dashboard, R.drawable.ic_cpu, R.drawable.ic_gamepad, R.drawable.ic_modules};
         navItems = new LinearLayout[4];
+        navIconPills = new FrameLayout[4];
         navIcons = new ImageView[4];
         navLabels = new TextView[4];
+        navAccentBars = new View[4];
 
         for (int i = 0; i < 4; i++) {
             final int idx = i;
@@ -247,22 +288,53 @@ public final class MainActivity extends Activity {
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
             tab.setMinimumHeight(ThemeTokens.dp(this, 56));
-            tab.setPadding(0, ThemeTokens.dp(this, 8), 0, ThemeTokens.dp(this, 8));
+            tab.setPadding(ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 5), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 5));
+
+            // Optional top accent bar for ColorOS / Instrument styles
+            View accentBar = new View(this);
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                    ThemeTokens.dp(this, 22), ThemeTokens.dp(this, 2));
+            barLp.gravity = Gravity.CENTER_HORIZONTAL;
+            barLp.bottomMargin = ThemeTokens.dp(this, 4);
+            accentBar.setLayoutParams(barLp);
+            accentBar.setVisibility(
+                    (palette.style == ThemeCatalog.SurfaceStyle.COLOROS || palette.style == ThemeCatalog.SurfaceStyle.INSTRUMENT)
+                            ? View.VISIBLE : View.GONE
+            );
+            tab.addView(accentBar);
+
+            // Centered pill container around icon (used prominently in Material You / AOSP)
+            FrameLayout iconPill = new FrameLayout(this);
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                    ThemeTokens.dp(this, 52), ThemeTokens.dp(this, 28));
+            pillLp.gravity = Gravity.CENTER_HORIZONTAL;
 
             ImageView iv = new ImageView(this);
             iv.setImageResource(icons[i]);
-            tab.addView(iv, new LinearLayout.LayoutParams(ThemeTokens.dp(this, 22), ThemeTokens.dp(this, 22)));
+            FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(
+                    ThemeTokens.dp(this, 21), ThemeTokens.dp(this, 21), Gravity.CENTER);
+            iconPill.addView(iv, ivLp);
+            tab.addView(iconPill, pillLp);
 
+            // Pixel-centered label directly under icon (explicit WRAP_CONTENT + CENTER_HORIZONTAL!)
             TextView lbl = new TextView(this);
             lbl.setText(titles[i]);
             lbl.setTextSize(11f);
-            lbl.setPadding(0, ThemeTokens.dp(this, 3), 0, 0);
-            tab.addView(lbl);
+            lbl.setGravity(Gravity.CENTER);
+            lbl.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            lbl.setSingleLine(true);
+            LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lblLp.gravity = Gravity.CENTER_HORIZONTAL;
+            lblLp.topMargin = ThemeTokens.dp(this, 3);
+            tab.addView(lbl, lblLp);
 
             tab.setOnClickListener(v -> selectTab(idx));
             navItems[i] = tab;
+            navIconPills[i] = iconPill;
             navIcons[i] = iv;
             navLabels[i] = lbl;
+            navAccentBars[i] = accentBar;
             nav.addView(tab, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         return nav;
@@ -281,6 +353,27 @@ public final class MainActivity extends Activity {
             navIcons[i].setColorFilter(color);
             navLabels[i].setTextColor(color);
             navLabels[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+
+            if (palette.style.navPillIndicator) {
+                // Material You (AOSP) pill behind icon
+                navIconPills[i].setBackground(active
+                        ? UiComponents.makeStyledDrawable(this, palette.accentMuted, palette.accent, 0, 14f)
+                        : null);
+                navItems[i].setBackground(null);
+            } else if (palette.style == ThemeCatalog.SurfaceStyle.MIUI) {
+                // HyperOS / MIUI soft capsule tab highlight
+                navIconPills[i].setBackground(null);
+                navItems[i].setBackground(active
+                        ? UiComponents.makeStyledDrawable(this, palette.accentMuted, palette.accent, 0, 14f)
+                        : null);
+            } else {
+                // ColorOS / Instrument top accent bar
+                navIconPills[i].setBackground(null);
+                navItems[i].setBackground(null);
+                navAccentBars[i].setBackground(active
+                        ? UiComponents.makeStyledDrawable(this, palette.accent, palette.accent, 0, 2f)
+                        : null);
+            }
         }
 
         if (currentTab == 0) {
@@ -298,10 +391,11 @@ public final class MainActivity extends Activity {
         if (rootPill == null) return;
         rootPill.setText(rootOk ? "ROOT ON" : "NO ROOT");
         rootPill.setTextColor(rootOk ? palette.ok : palette.warn);
-        rootPill.setBackground(UiComponents.makeBorderedDrawable(
+        rootPill.setBackground(UiComponents.makeStyledDrawable(
                 this,
                 rootOk ? palette.surface : palette.accentMuted,
                 rootOk ? palette.ok : palette.warn,
+                1,
                 palette.style.controlRadiusDp
         ));
     }

@@ -24,10 +24,21 @@ public final class AppPrefs {
     public static final String ISLAND_STYLE_ACCENT_RING = "ACCENT_RING";
     public static final String ISLAND_STYLE_MINIMAL_EDGE = "MINIMAL_EDGE";
 
+    public static final String ISLAND_ANIM_SPRING = "SPRING";
+    public static final String ISLAND_ANIM_SMOOTH = "SMOOTH";
+    public static final String ISLAND_ANIM_SNAPPY = "SNAPPY";
+
     private static final String KEY_DARK_THEME = "ui_dark_theme";
     private static final String KEY_THEME_ID = "ui_theme_id";
     private static final String KEY_SURFACE_STYLE = "ui_surface_style";
+    private static final String KEY_DASHBOARD_GAUGE_MODE = "ui_dashboard_gauge_mode";
+    private static final String KEY_THERMAL_SAFETY_GUARD = "thermal_safety_guard";
     private static final String KEY_ISLAND_VISUAL_STYLE = "island_visual_style";
+    private static final String KEY_ISLAND_ANIM_STYLE = "island_anim_style";
+    private static final String KEY_ISLAND_TEXT_SIZE_IDX = "island_text_size_idx";
+    private static final String KEY_ISLAND_BG_ALPHA_PCT = "island_bg_alpha_pct";
+    private static final String KEY_ISLAND_NOTIF_AUTOHIDE_SEC = "island_notif_autohide_sec";
+    private static final String KEY_ISLAND_BORDER_STROKE_DP = "island_border_stroke_dp";
     private static final String KEY_ISLAND_SPLIT_CUTOUT = "island_split_cutout";
     private static final String KEY_LAUNCHER_CLOCK_SIZE = "launcher_clock_size";
 
@@ -163,6 +174,70 @@ public final class AppPrefs {
 
     public void setLauncherClockSizeIdx(int idx) {
         prefs.edit().putInt(KEY_LAUNCHER_CLOCK_SIZE, clamp(idx, 0, 2)).apply();
+    }
+
+    public boolean isDashboardGaugeMode() {
+        return prefs.getBoolean(KEY_DASHBOARD_GAUGE_MODE, false);
+    }
+
+    public void setDashboardGaugeMode(boolean gaugeMode) {
+        prefs.edit().putBoolean(KEY_DASHBOARD_GAUGE_MODE, gaugeMode).apply();
+    }
+
+    public boolean isThermalSafetyGuardEnabled() {
+        return prefs.getBoolean(KEY_THERMAL_SAFETY_GUARD, true);
+    }
+
+    public void setThermalSafetyGuardEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_THERMAL_SAFETY_GUARD, enabled).apply();
+    }
+
+    public String getIslandAnimStyle() {
+        String s = prefs.getString(KEY_ISLAND_ANIM_STYLE, ISLAND_ANIM_SPRING);
+        if (ISLAND_ANIM_SMOOTH.equals(s) || ISLAND_ANIM_SNAPPY.equals(s)) {
+            return s;
+        }
+        return ISLAND_ANIM_SPRING;
+    }
+
+    public void setIslandAnimStyle(String style) {
+        String norm = ISLAND_ANIM_SPRING;
+        if (ISLAND_ANIM_SMOOTH.equals(style) || ISLAND_ANIM_SNAPPY.equals(style)) {
+            norm = style;
+        }
+        prefs.edit().putString(KEY_ISLAND_ANIM_STYLE, norm).apply();
+    }
+
+    public int getIslandTextSizeIdx() {
+        return clamp(prefs.getInt(KEY_ISLAND_TEXT_SIZE_IDX, 1), 0, 2);
+    }
+
+    public void setIslandTextSizeIdx(int idx) {
+        prefs.edit().putInt(KEY_ISLAND_TEXT_SIZE_IDX, clamp(idx, 0, 2)).apply();
+    }
+
+    public int getIslandBgAlphaPct() {
+        return clamp(prefs.getInt(KEY_ISLAND_BG_ALPHA_PCT, 96), 75, 100);
+    }
+
+    public void setIslandBgAlphaPct(int pct) {
+        prefs.edit().putInt(KEY_ISLAND_BG_ALPHA_PCT, clamp(pct, 75, 100)).apply();
+    }
+
+    public int getIslandNotifAutoHideSec() {
+        return clamp(prefs.getInt(KEY_ISLAND_NOTIF_AUTOHIDE_SEC, 5), 3, 12);
+    }
+
+    public void setIslandNotifAutoHideSec(int sec) {
+        prefs.edit().putInt(KEY_ISLAND_NOTIF_AUTOHIDE_SEC, clamp(sec, 3, 12)).apply();
+    }
+
+    public int getIslandBorderStrokeDp() {
+        return clamp(prefs.getInt(KEY_ISLAND_BORDER_STROKE_DP, 1), 0, 2);
+    }
+
+    public void setIslandBorderStrokeDp(int dp) {
+        prefs.edit().putInt(KEY_ISLAND_BORDER_STROKE_DP, clamp(dp, 0, 2)).apply();
     }
 
     // SmartIsland

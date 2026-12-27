@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import io.github.adekbat307.rigcore.core.ThemeCatalog;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
 
 public final class UiComponents {
@@ -19,14 +20,52 @@ public final class UiComponents {
     private UiComponents() {
     }
 
-    public static TextView makeSectionTitle(Context ctx, ThemeTokens.Palette p, String title) {
+    public static View makeSectionTitle(Context ctx, ThemeTokens.Palette p, String title) {
+        if (p.style.accentSectionBar) {
+            // ColorOS Aquamorphic section header with vertical accent pill
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(ThemeTokens.dp(ctx, 2), ThemeTokens.dp(ctx, 16), 0, ThemeTokens.dp(ctx, 8));
+
+            View bar = new View(ctx);
+            bar.setBackground(makeStyledDrawable(ctx, p.accent, p.accent, 0, 2f));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ThemeTokens.dp(ctx, 3), ThemeTokens.dp(ctx, 14));
+            blp.rightMargin = ThemeTokens.dp(ctx, 8);
+            row.addView(bar, blp);
+
+            TextView tv = new TextView(ctx);
+            tv.setText(title);
+            tv.setTextColor(p.textPrimary);
+            tv.setTextSize(13f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            row.addView(tv);
+            return row;
+        }
+
         TextView tv = new TextView(ctx);
-        tv.setText(title.toUpperCase());
-        tv.setTextColor(p.textMuted);
-        tv.setTextSize(11f);
-        tv.setLetterSpacing(0.08f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(ThemeTokens.dp(ctx, 2), ThemeTokens.dp(ctx, 14), 0, ThemeTokens.dp(ctx, 6));
+        if (p.style == ThemeCatalog.SurfaceStyle.MIUI) {
+            tv.setText(title);
+            tv.setTextColor(p.textSecondary);
+            tv.setTextSize(13f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setPadding(ThemeTokens.dp(ctx, 6), ThemeTokens.dp(ctx, 18), 0, ThemeTokens.dp(ctx, 8));
+        } else if (p.style == ThemeCatalog.SurfaceStyle.AOSP) {
+            tv.setText(title);
+            tv.setTextColor(p.accent);
+            tv.setTextSize(12f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setLetterSpacing(0.02f);
+            tv.setPadding(ThemeTokens.dp(ctx, 4), ThemeTokens.dp(ctx, 16), 0, ThemeTokens.dp(ctx, 7));
+        } else {
+            tv.setText(title.toUpperCase());
+            tv.setTextColor(p.textMuted);
+            tv.setTextSize(11f);
+            tv.setLetterSpacing(0.08f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setPadding(ThemeTokens.dp(ctx, 2), ThemeTokens.dp(ctx, 14), 0, ThemeTokens.dp(ctx, 6));
+        }
         return tv;
     }
 
@@ -35,14 +74,25 @@ public final class UiComponents {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = ThemeTokens.dp(ctx, p.style.sectionPaddingDp);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, p.style.cardRadiusDp));
+        box.setBackground(makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
         return box;
     }
 
     public static GradientDrawable makeBorderedDrawable(Context ctx, int fillColor, int borderColor, float radiusDp) {
+        return makeStyledDrawable(ctx, fillColor, borderColor, 1, radiusDp);
+    }
+
+    public static GradientDrawable makeStyledDrawable(
+            Context ctx,
+            int fillColor,
+            int borderColor,
+            int strokeDp,
+            float radiusDp) {
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(fillColor);
-        gd.setStroke(ThemeTokens.dp(ctx, 1), borderColor);
+        if (strokeDp > 0) {
+            gd.setStroke(Math.max(1, ThemeTokens.dp(ctx, strokeDp)), borderColor);
+        }
         gd.setCornerRadius(ThemeTokens.dpF(ctx, radiusDp));
         return gd;
     }
@@ -56,6 +106,11 @@ public final class UiComponents {
         );
         lp.topMargin = ThemeTokens.dp(ctx, 8);
         lp.bottomMargin = ThemeTokens.dp(ctx, 8);
+        if (p.style == ThemeCatalog.SurfaceStyle.MIUI || p.style == ThemeCatalog.SurfaceStyle.COLOROS) {
+            int inset = ThemeTokens.dp(ctx, 6);
+            lp.leftMargin = inset;
+            lp.rightMargin = inset;
+        }
         v.setLayoutParams(lp);
         return v;
     }
@@ -66,9 +121,10 @@ public final class UiComponents {
         tv.setTextSize(12f);
         tv.setTextColor(warn ? p.accent : p.textSecondary);
         int hp = ThemeTokens.dp(ctx, 12);
-        int vp = ThemeTokens.dp(ctx, 9);
+        int vp = ThemeTokens.dp(ctx, 10);
         tv.setPadding(hp, vp, hp, vp);
-        tv.setBackground(makeBorderedDrawable(ctx, warn ? p.accentMuted : p.surfaceElevated, warn ? p.accent : p.border, p.style.controlRadiusDp));
+        int stroke = warn ? 1 : p.style.borderWidthDp;
+        tv.setBackground(makeStyledDrawable(ctx, warn ? p.accentMuted : p.surfaceElevated, warn ? p.accent : p.border, stroke, p.style.controlRadiusDp));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = ThemeTokens.dp(ctx, 10);
@@ -88,10 +144,10 @@ public final class UiComponents {
         btn.setPadding(hp, vp, hp, vp);
         if (primary) {
             btn.setTextColor(p.accentOnText);
-            btn.setBackground(makeBorderedDrawable(ctx, p.accent, p.accent, p.style.controlRadiusDp));
+            btn.setBackground(makeStyledDrawable(ctx, p.accent, p.accent, 0, p.style.controlRadiusDp));
         } else {
             btn.setTextColor(p.textPrimary);
-            btn.setBackground(makeBorderedDrawable(ctx, p.surfaceElevated, p.border, p.style.controlRadiusDp));
+            btn.setBackground(makeStyledDrawable(ctx, p.surfaceElevated, p.border, p.style.borderWidthDp, p.style.controlRadiusDp));
         }
         btn.setOnClickListener(onClick);
         return btn;
@@ -169,7 +225,8 @@ public final class UiComponents {
             this.root.setOrientation(LinearLayout.HORIZONTAL);
             int pad = ThemeTokens.dp(ctx, 3);
             this.root.setPadding(pad, pad, pad, pad);
-            this.root.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, p.style.controlRadiusDp));
+            int barFill = p.style == ThemeCatalog.SurfaceStyle.MIUI ? p.surfaceElevated : p.surface;
+            this.root.setBackground(makeStyledDrawable(ctx, barFill, p.border, p.style.borderWidthDp, p.style.segmentRadiusDp));
             this.buttons = new TextView[labels.length];
 
             for (int i = 0; i < labels.length; i++) {
@@ -179,6 +236,7 @@ public final class UiComponents {
                 btn.setTextSize(12f);
                 btn.setTypeface(Typeface.DEFAULT_BOLD);
                 btn.setGravity(Gravity.CENTER);
+                btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 btn.setMinHeight(ThemeTokens.dp(ctx, 44));
                 btn.setOnClickListener(v -> {
                     setSelected(idx);
@@ -200,13 +258,20 @@ public final class UiComponents {
         }
 
         private void refreshVisuals() {
-            float innerRadius = Math.max(4f, p.style.controlRadiusDp - 2f);
+            float innerRadius = Math.max(5f, p.style.segmentRadiusDp - 2f);
+            boolean miuiFilled = (p.style == ThemeCatalog.SurfaceStyle.MIUI);
             for (int i = 0; i < buttons.length; i++) {
                 boolean active = (i == selectedIndex);
-                buttons[i].setTextColor(active ? p.accent : p.textSecondary);
-                buttons[i].setBackground(active
-                        ? makeBorderedDrawable(ctx, p.accentMuted, p.accent, innerRadius)
-                        : null);
+                if (active && miuiFilled) {
+                    buttons[i].setTextColor(p.accentOnText);
+                    buttons[i].setBackground(makeStyledDrawable(ctx, p.accent, p.accent, 0, innerRadius));
+                } else if (active) {
+                    buttons[i].setTextColor(p.accent);
+                    buttons[i].setBackground(makeStyledDrawable(ctx, p.accentMuted, p.accent, 1, innerRadius));
+                } else {
+                    buttons[i].setTextColor(p.textSecondary);
+                    buttons[i].setBackground(null);
+                }
             }
         }
     }
@@ -219,15 +284,15 @@ public final class UiComponents {
         public MetricTile(Context ctx, ThemeTokens.Palette p, String label, String initialValue, String initialSub) {
             this.root = new LinearLayout(ctx);
             this.root.setOrientation(LinearLayout.VERTICAL);
-            int pad = ThemeTokens.dp(ctx, Math.max(10, p.style.sectionPaddingDp - 2));
+            int pad = ThemeTokens.dp(ctx, Math.max(11, p.style.sectionPaddingDp - 2));
             this.root.setPadding(pad, pad, pad, pad);
-            this.root.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, p.style.cardRadiusDp));
+            this.root.setBackground(makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
 
             TextView lbl = new TextView(ctx);
-            lbl.setText(label.toUpperCase());
+            lbl.setText(p.style.uppercaseHeaders ? label.toUpperCase() : label);
             lbl.setTextColor(p.textMuted);
-            lbl.setTextSize(10f);
-            lbl.setLetterSpacing(0.08f);
+            lbl.setTextSize(p.style.uppercaseHeaders ? 10f : 11f);
+            lbl.setLetterSpacing(p.style.uppercaseHeaders ? 0.08f : 0.01f);
             this.root.addView(lbl);
 
             this.valueView = new TextView(ctx);

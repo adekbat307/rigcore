@@ -49,15 +49,29 @@ public final class ThemeCatalogTest {
         assertEquals(0xFF000000, ThemeCatalog.byId(ThemeCatalog.ID_OLED_TITANIUM).bg);
     }
 
-    public static void testSurfaceStylesProvideDistinctRadiiAndSpacing() {
+    public static void testSurfaceStylesProvideDistinctOemDesignSystems() {
         ThemeCatalog.SurfaceStyle inst = ThemeCatalog.SurfaceStyle.fromId("INSTRUMENT");
-        ThemeCatalog.SurfaceStyle comp = ThemeCatalog.SurfaceStyle.fromId("COMPACT");
-        ThemeCatalog.SurfaceStyle soft = ThemeCatalog.SurfaceStyle.fromId("SOFT");
+        ThemeCatalog.SurfaceStyle miui = ThemeCatalog.SurfaceStyle.fromId("MIUI");
+        ThemeCatalog.SurfaceStyle aosp = ThemeCatalog.SurfaceStyle.fromId("AOSP");
+        ThemeCatalog.SurfaceStyle coloros = ThemeCatalog.SurfaceStyle.fromId("COLOROS");
 
-        assertTrue(comp.cardRadiusDp < inst.cardRadiusDp);
-        assertTrue(inst.cardRadiusDp < soft.cardRadiusDp);
-        assertTrue(comp.sectionPaddingDp < inst.sectionPaddingDp);
-        assertTrue(inst.sectionPaddingDp <= soft.sectionPaddingDp);
+        assertEquals(4, ThemeCatalog.SurfaceStyle.values().length);
+        assertEquals(ThemeCatalog.SurfaceStyle.INSTRUMENT, inst);
+        assertEquals(ThemeCatalog.SurfaceStyle.MIUI, miui);
+        assertEquals(ThemeCatalog.SurfaceStyle.AOSP, aosp);
+        assertEquals(ThemeCatalog.SurfaceStyle.COLOROS, coloros);
+
+        assertTrue(miui.cardRadiusDp >= 18f);
+        assertTrue(miui.borderWidthDp == 0);
+        assertTrue(aosp.navPillIndicator);
+        assertTrue(aosp.controlRadiusDp >= 18f);
+        assertTrue(coloros.accentSectionBar);
+        assertTrue(inst.uppercaseHeaders);
+        assertFalse(aosp.uppercaseHeaders);
+
+        // Legacy preference values migrate safely
+        assertEquals(ThemeCatalog.SurfaceStyle.MIUI, ThemeCatalog.SurfaceStyle.fromId("SOFT"));
+        assertEquals(ThemeCatalog.SurfaceStyle.INSTRUMENT, ThemeCatalog.SurfaceStyle.fromId("COMPACT"));
         assertEquals(ThemeCatalog.SurfaceStyle.INSTRUMENT, ThemeCatalog.SurfaceStyle.fromId("bad"));
     }
 }

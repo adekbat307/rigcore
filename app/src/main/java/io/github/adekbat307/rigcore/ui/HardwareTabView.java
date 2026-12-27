@@ -12,11 +12,13 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import io.github.adekbat307.rigcore.core.AppPrefs;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.GpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
+import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalStressEngine;
 import io.github.adekbat307.rigcore.hardware.ZramRepository;
 
@@ -26,11 +28,17 @@ import java.util.concurrent.ExecutorService;
 
 public final class HardwareTabView {
 
+    public interface ThermalProfileCallback {
+        void onThermalProfileApplied(ThermalControlEngine.ThermalProfile profile);
+    }
+
     private static final int STRESS_DURATION_SEC = 30;
 
     private final Context ctx;
+    private final AppPrefs prefs;
     private final ThemeTokens.Palette p;
     private final ExecutorService executor;
+    private final ThermalProfileCallback thermalCallback;
 
     private final CpuRepository cpuRepo;
     private final GpuRepository gpuRepo;
@@ -47,10 +55,17 @@ public final class HardwareTabView {
     private TextView thermoPowerView;
     private boolean bindingBypassSwitch = false;
 
-    public HardwareTabView(Context ctx, ThemeTokens.Palette palette, ExecutorService executor) {
+    public HardwareTabView(
+            Context ctx,
+            AppPrefs prefs,
+            ThemeTokens.Palette palette,
+            ExecutorService executor,
+            ThermalProfileCallback thermalCallback) {
         this.ctx = ctx;
+        this.prefs = prefs;
         this.p = palette;
         this.executor = executor;
+        this.thermalCallback = thermalCallback;
         RootShell shell = RootShell.getInstance();
         this.cpuRepo = new CpuRepository(shell);
         this.gpuRepo = new GpuRepository(shell);
@@ -108,7 +123,7 @@ public final class HardwareTabView {
         if (!RootShell.getInstance().peekRootAvailable()) {
             subContainer.addView(UiComponents.makeNoticeBanner(
                     ctx, p,
-                    "Нет Root-доступа. Для управления CPU, GPU, ZRAM и датчиками активируйте temp root и нажмите «Перепроверить» во вкладке «Обзор».",
+                    "Нет Root-доступа. Для управления CPU, GPU, ZRAM и термоконтролем активируйте temp root и нажмите «Перепроверить» во вкладке «Обзор».",
                     true
             ));
             return;
@@ -548,26 +563,91 @@ public final class HardwareTabView {
     private void loadThermalTab() {
         executor.execute(() -> {
             RootShell shell = RootShell.getInstance();
+            ThermalControlEngine.ThermalState tState = ThermalControlEngine.readState(shell);
             List<ThermalStressEngine.ThermalZone> zones = ThermalStressEngine.readAllThermalZones(shell);
             boolean bypassActive = ThermalStressEngine.readBypassChargingActive(shell);
             root.post(() -> {
                 if (activeSubTab != 3) return;
                 subContainer.removeAllViews();
 
-                // 1. Power & Manual Bypass Charging card
+                // 1. Thermal Limit Control (mi_thermald / sconfig / brightness cap)
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Термоконтроль и снятие лимитов"));
+                LinearLayout tcBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                String daemonLine = String.format(
+                        Locale.US,
+                        "mi_thermald: %s · thermald: %s · sconfig: %d%s",
+                        tState.miThermaldRunning ? "РАБОТАЕТ" : "ОСТАНОВЛЕН",
+                        tState.thermaldRunning ? "РАБОТАЕТ" : "ОСТАНОВЛЕН",
+                        tState.sconfig,
+                        tState.boardTempC > 0f ? String.format(Locale.US, " · Плата: %.1f°C", tState.boardTempC) : ""
+                );
+                TextView statusTv = new TextView(ctx);
+                statusTv.setText(daemonLine);
+                statusTv.setTextColor(tState.inferredProfile == ThermalControlEngine.ThermalProfile.STOCK ? p.ok : p.warn);
+                statusTv.setTextSize(11f);
+                statusTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                statusTv.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 8));
+                tcBox.addView(statusTv);
+
+                TextView activeDesc = new TextView(ctx);
+                activeDesc.setText("Режим: " + tState.inferredProfile.displayName + " — " + tState.inferredProfile.description);
+                activeDesc.setTextColor(p.textSecondary);
+                activeDesc.setTextSize(12f);
+                activeDesc.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 10));
+                tcBox.addView(activeDesc);
+
+                int gap = ThemeTokens.dp(ctx, 8);
+                LinearLayout rowA = new LinearLayout(ctx);
+                rowA.setOrientation(LinearLayout.HORIZONTAL);
+                addThermalProfileBtn(rowA, ThermalControlEngine.ThermalProfile.STOCK, tState.inferredProfile, gap);
+                addThermalProfileBtn(rowA, ThermalControlEngine.ThermalProfile.GAMING, tState.inferredProfile, 0);
+                tcBox.addView(rowA);
+
+                LinearLayout rowB = new LinearLayout(ctx);
+                rowB.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rbLp.topMargin = gap;
+                addThermalProfileBtn(rowB, ThermalControlEngine.ThermalProfile.NO_LIMITS, tState.inferredProfile, gap);
+                addThermalProfileBtn(rowB, ThermalControlEngine.ThermalProfile.DISABLE_DAEMONS, tState.inferredProfile, 0);
+                tcBox.addView(rowB, rbLp);
+
+                TextView brightBtn = UiComponents.makeButton(ctx, p, "Снять термо-лимит яркости экрана", false, v -> {
+                    executor.execute(() -> {
+                        boolean ok = ThermalControlEngine.clearBrightnessThermalCap(RootShell.getInstance());
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? "Лимит яркости снят (thermal_max_brightness=0)" : "Узел недоступен",
+                                Toast.LENGTH_SHORT).show());
+                    });
+                });
+                LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                brLp.topMargin = ThemeTokens.dp(ctx, 10);
+                tcBox.addView(brightBtn, brLp);
+
+                tcBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                UiComponents.SwitchRow guardRow = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "Автозащита от перегрева",
+                        "Вернёт Сток при АКБ ≥ 47°C или CPU ≥ 96°C (аппаратный отсекатель ядра 119°C всегда активен)",
+                        prefs.isThermalSafetyGuardEnabled()
+                );
+                guardRow.toggle.setOnCheckedChangeListener((b, checked) -> prefs.setThermalSafetyGuardEnabled(checked));
+                tcBox.addView(guardRow.root);
+
+                subContainer.addView(tcBox);
+
+                // 2. Power & Manual Bypass Charging card
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Питание и обходная зарядка"));
                 LinearLayout powerBox = UiComponents.makeSurfaceSection(ctx, p);
-                TextView pTitle = new TextView(ctx);
-                pTitle.setText("ПИТАНИЕ И ОБХОДНАЯ ЗАРЯДКА");
-                pTitle.setTextColor(p.textMuted);
-                pTitle.setTextSize(10f);
-                pTitle.setLetterSpacing(0.08f);
-                powerBox.addView(pTitle);
 
                 thermoPowerView = new TextView(ctx);
                 thermoPowerView.setTextColor(p.textPrimary);
                 thermoPowerView.setTextSize(13f);
                 thermoPowerView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                thermoPowerView.setPadding(0, ThemeTokens.dp(ctx, 6), 0, ThemeTokens.dp(ctx, 8));
+                thermoPowerView.setPadding(0, ThemeTokens.dp(ctx, 2), 0, ThemeTokens.dp(ctx, 8));
                 if (latestSnapshot != null) {
                     renderPowerLine(thermoPowerView, latestSnapshot.battery);
                 } else {
@@ -600,7 +680,7 @@ public final class HardwareTabView {
                 powerBox.addView(bypassRow.root);
                 subContainer.addView(powerBox);
 
-                // 2. CPU Stress / Throttling Test (30s)
+                // 3. CPU Stress / Throttling Test (30s)
                 subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Стресс-тест CPU и троттлинг"));
                 LinearLayout stressBox = UiComponents.makeSurfaceSection(ctx, p);
 
@@ -622,17 +702,16 @@ public final class HardwareTabView {
                 stressBox.addView(stressActionBtn);
                 subContainer.addView(stressBox);
 
-                // 3. Live thermal sensors sorted hottest first
+                // 4. Live thermal sensors sorted hottest first
                 LinearLayout zHeader = new LinearLayout(ctx);
                 zHeader.setOrientation(LinearLayout.HORIZONTAL);
                 zHeader.setGravity(Gravity.CENTER_VERTICAL);
                 zHeader.setPadding(0, ThemeTokens.dp(ctx, 14), 0, ThemeTokens.dp(ctx, 6));
 
                 TextView zTitle = new TextView(ctx);
-                zTitle.setText("ДАТЧИКИ ТЕМПЕРАТУРЫ (" + zones.size() + ")");
+                zTitle.setText("Датчики температуры (" + zones.size() + ")");
                 zTitle.setTextColor(p.textMuted);
-                zTitle.setTextSize(11f);
-                zTitle.setLetterSpacing(0.08f);
+                zTitle.setTextSize(12f);
                 zTitle.setTypeface(Typeface.DEFAULT_BOLD);
                 zHeader.addView(zTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -681,6 +760,29 @@ public final class HardwareTabView {
                 subContainer.addView(listBox);
             });
         });
+    }
+
+    private void addThermalProfileBtn(
+            LinearLayout row,
+            ThermalControlEngine.ThermalProfile profile,
+            ThermalControlEngine.ThermalProfile current,
+            int rightMargin) {
+        boolean active = (profile == current);
+        TextView btn = UiComponents.makeButton(ctx, p, profile.displayName, active, v -> {
+            executor.execute(() -> {
+                ThermalControlEngine.ApplyResult res = ThermalControlEngine.applyProfile(RootShell.getInstance(), profile);
+                root.post(() -> {
+                    if (res.success && thermalCallback != null) {
+                        thermalCallback.onThermalProfileApplied(res.profile);
+                    }
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                    reloadActiveSubTab();
+                });
+            });
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = rightMargin;
+        row.addView(btn, lp);
     }
 
     private void renderPowerLine(TextView tv, HardwareModels.BatteryThermalStatus bat) {
