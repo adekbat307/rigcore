@@ -65,6 +65,15 @@ public final class ReferenceCatalogTest {
         List<ReferenceCatalog.DocEntry> bypass = ReferenceCatalog.filter(ReferenceCatalog.DocCategory.ALL, "обходная");
         assertFalse(bypass.isEmpty(), "Russian case-insensitive query must find bypass charging");
 
+        assertFalse(ReferenceCatalog.filter(ReferenceCatalog.DocCategory.ALL, "writebooster").isEmpty(),
+                "Search must find UFS WriteBooster manual entry");
+        assertFalse(ReferenceCatalog.filter(ReferenceCatalog.DocCategory.ALL, "f2fs").isEmpty(),
+                "Search must find F2FS manual entry");
+        assertFalse(ReferenceCatalog.filter(ReferenceCatalog.DocCategory.ALL, "тач").isEmpty(),
+                "Search must find Touch Boost manual entry");
+        assertFalse(ReferenceCatalog.filter(ReferenceCatalog.DocCategory.ALL, "compact_memory").isEmpty(),
+                "Search must find RAM compaction manual entry");
+
         List<ReferenceCatalog.DocEntry> expOnly = ReferenceCatalog.filter(ReferenceCatalog.DocCategory.EXPERIMENTAL, "");
         assertTrue(expOnly.size() >= 6, "Experimental category should list experimental articles");
         for (ReferenceCatalog.DocEntry e : expOnly) {

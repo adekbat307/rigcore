@@ -45,6 +45,7 @@ public final class AntiSlopAuditTest {
                 "java/io/github/adekbat307/rigcore/core/ReferenceCatalog.java",
                 "java/io/github/adekbat307/rigcore/core/ThemeCatalog.java",
                 "java/io/github/adekbat307/rigcore/hardware/ExperimentalTweaksEngine.java",
+                "java/io/github/adekbat307/rigcore/hardware/StorageMemoryTouchEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/SystemTweaksEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalControlEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalStressEngine.java",

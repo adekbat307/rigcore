@@ -19,6 +19,7 @@ import io.github.adekbat307.rigcore.gamespace.RigCoreAccessibilityService;
 import io.github.adekbat307.rigcore.hardware.CpuParser;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
+import io.github.adekbat307.rigcore.hardware.StorageMemoryTouchEngine;
 import io.github.adekbat307.rigcore.hardware.SystemTweaksEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalStressEngine;
@@ -64,6 +65,7 @@ public final class DashboardTabView {
     private UiComponents.SwitchRow islandRow;
     private UiComponents.SwitchRow hudRow;
     private UiComponents.SwitchRow gameRow;
+    private UiComponents.SwitchRow touchBoostRow;
     private TextView rootStatusBanner;
 
     private boolean bindingSwitches = false;
@@ -112,6 +114,16 @@ public final class DashboardTabView {
         gameRow.subtitleView.setText("Добавлено игр: " + count + " · Пауза HyperCool в играх");
         applyDashboardViewMode();
         bindingSwitches = false;
+        if (touchBoostRow != null && RootShell.getInstance().peekRootAvailable()) {
+            executor.execute(() -> {
+                boolean active = StorageMemoryTouchEngine.readState(RootShell.getInstance()).isTouchTurboActive();
+                rootScroll.post(() -> {
+                    bindingSwitches = true;
+                    touchBoostRow.toggle.setChecked(active);
+                    bindingSwitches = false;
+                });
+            });
+        }
     }
 
     public void updateTelemetry(HardwareModels.TelemetrySnapshot snap) {
@@ -338,7 +350,30 @@ public final class DashboardTabView {
             });
         });
         quickBox.addView(refreshBar.root);
+        quickBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
+        touchBoostRow = UiComponents.makeSwitchRow(
+                ctx, p,
+                "Тач-буст (отклик экрана)",
+                "touch 40% + display 25% + Speed Touch + FPSGO boost_ta (до перезагрузки)",
+                false
+        );
+        touchBoostRow.toggle.setOnCheckedChangeListener((btn, checked) -> {
+            if (bindingSwitches) return;
+            executor.execute(() -> {
+                StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.applyTouchTurboPreset(
+                        RootShell.getInstance(), checked);
+                rootScroll.post(() -> {
+                    if (!res.success) {
+                        bindingSwitches = true;
+                        btn.setChecked(!checked);
+                        bindingSwitches = false;
+                    }
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show();
+                });
+            });
+        });
+        quickBox.addView(touchBoostRow.root);
         quickBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
         LinearLayout ramRow = new LinearLayout(ctx);

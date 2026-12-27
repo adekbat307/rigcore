@@ -371,6 +371,50 @@ public final class ReferenceCatalog {
 
             // 7. MODULES
             new DocEntry(
+                    "touch_boost_display_latency",
+                    DocCategory.EXPERIMENTAL,
+                    RiskLevel.EXPERIMENTAL,
+                    "Тач-буст и ускорение отклика экрана",
+                    "/dev/cpuctl/{touch,display}/cpu.uclamp.* · touch_dev/touch_doze_analysis · cloud_turbo_sched_enable_speed_touch · long_press_timeout",
+                    "Железо -> Лаб -> Тач-буст / Обзор -> Экран и память",
+                    "Убирает задержку между касанием пальца и реакцией картинки на экране (touch-to-photon). Полезно в шутерах, ритм-играх и для мгновенного скролла: телефон заранее держит запас мощности для обработки касаний и отрисовки кадра, отключает «засыпание» контроллера тача и ускоряет долгое нажатие.",
+                    "В Android/HyperOS потоки InputReader/InputDispatcher и SurfaceFlinger вынесены в отдельные cgroups /dev/cpuctl/touch и /dev/cpuctl/display. Повышение cpu.uclamp.min (например 40% для touch и 25% для display) + latency_sensitive=1 гарантирует мгновенный выход ядер из простоя при касании. Дополнительно отключается touch_doze_analysis в драйвере сенсора Xiaomi, активируется cloud_turbo_sched_enable_speed_touch, FPSGO boost_ta и сокращается secure/long_press_timeout (250 мс вместо 400 мс).",
+                    "Включайте «Турбо-тач» в играх или если интерфейс кажется вязким. Для максимальной автономности в обычном режиме верните «Сток»."
+            ),
+            new DocEntry(
+                    "ufs_flash_optimizer",
+                    DocCategory.STORAGE_NET,
+                    RiskLevel.MODERATE,
+                    "Оптимизация UFS 4.0 флеш-памяти (WriteBooster, ClkScale, AH8)",
+                    "/sys/devices/platform/soc/*ufshci*/{clkscale_enable,clkgate_enable,auto_hibern8,wb_on,enable_wb_buf_flush} · rq_affinity · nr_requests",
+                    "Железо -> Флеш -> Контроллер UFS 4.0",
+                    "Ускоряет встроенную флеш-память: игры, уровни, фото и приложения загружаются быстрее и без микроподвисаний. Показывает реальный износ чипа памяти и заполненность скоростного SLC-кэша WriteBooster. В режиме «Турбо UFS» контроллер не сбрасывает частоту шины и не уходит в микросон между чтениями.",
+                    "Контроллер UFS 4.0 по умолчанию снижает частоту шины (clkscale_enable=1: 273 -> 458 МГц), отключает тактирование (clkgate_enable=1) и переводит линк M-PHY в сон Auto-Hibern8 через 2 мс простоя (auto_hibern8=2000 мкс). Отключение этих режимов убирает задержку пробуждения на случайных чтениях. WriteBooster (wb_on=1) задействует быстрый SLC-буфер записи; enable_wb_buf_flush=1 ускоряет его фоновый сброс в TLC-массив. В blk-mq параметр rq_affinity=2 возвращает завершение I/O на то же ядро CPU, снижая промахи L1/L2 кэша.",
+                    "Держите WriteBooster всегда ВКЛ. «Турбо UFS» отлично подходит для игр и установки тяжёлых файлов; для экономии заряда ночью верните «Сток UFS»."
+            ),
+            new DocEntry(
+                    "f2fs_filesystem_tuning",
+                    DocCategory.STORAGE_NET,
+                    RiskLevel.MODERATE,
+                    "Файловая система F2FS (/data): GC, Discard, Checkpoint и ART",
+                    "/sys/fs/f2fs/dm-*/{gc_urgent,discard_granularity,cp_interval} · sm fstrim · cmd package bg-dexopt-job",
+                    "Железо -> Флеш -> Файловая система F2FS и обслуживание",
+                    "Раздел /data на современных Android работает на F2FS — специальной файловой системе для флеш-памяти. Со временем она фрагментируется, и телефон начинает медленнее записывать файлы. Срочная сборка мусора (GC Urgent), TRIM и перекомпиляция ART возвращают заводскую скорость открытия приложений.",
+                    "F2FS — лог-структурированная ФС: все записи идут последовательно в новые сегменты, а старые очищает сборщик мусора (GC). gc_urgent=1 форсирует немедленную очистку грязных сегментов; discard_granularity (16–64 блока по 4 КБ) укрупняет команды TRIM, снижая нагрузку на контроллер и износ NAND; cp_interval (30–120 с) задаёт период сброса метаданных checkpoint. Кнопка ART запускает cmd package bg-dexopt-job, компилируя горячие методы приложений в нативный ARM64-код.",
+                    "Включайте gc_urgent=1 на 2–3 минуты на зарядке раз в неделю (затем возвращайте в 0), а discard_granularity=64 и cp_interval=60 берегут флеш-память."
+            ),
+            new DocEntry(
+                    "ram_advanced_compaction_lmkd",
+                    DocCategory.MEMORY_ZRAM,
+                    RiskLevel.MODERATE,
+                    "Оптимизация ОЗУ: Дефрагментация, MGLRU TTL, Watermark и LMKD",
+                    "/proc/sys/vm/{compact_memory,watermark_scale_factor,min_free_kbytes} · lru_gen/min_ttl_ms · device_config max_cached_processes",
+                    "Железо -> ОЗУ",
+                    "Расширенное управление оперативной памятью. «Дефрагментация ОЗУ» (compact_memory) собирает разрозненные куски свободной памяти в цельные блоки — исчезают тормоза камеры и игр. MGLRU min_ttl_ms защищает открытые приложения от преждевременного вытеснения, а лимит фоновых процессов решает, сколько программ система держит «наготове».",
+                    "Запись 1 в /proc/sys/vm/compact_memory запускает миграцию страниц и компактификацию зон памяти (нужно для непрерывных DMA/CMA буферов GPU/ISP). /sys/kernel/mm/lru_gen/min_ttl_ms задаёт минимальное время жизни страниц рабочего набора в миллисекундах до права на вытеснение (защищает от thrashing). watermark_scale_factor (10–150) задаёт зазор между порогами min/low/high для раннего запуска kswapd, min_free_kbytes — аварийный резерв ядра. device_config activity_manager/max_cached_processes ограничивает число фоновых кэшированных процессов в связке с PSI-демоном lmkd.",
+                    "Для игр используйте 1-тап профиль «Игры» (MGLRU 1000 мс + watermark 100 + дефрагментация); если часто переключаетесь между мессенджерами и браузером — «Многозадачность»."
+            ),
+            new DocEntry(
                     "module_smart_island",
                     DocCategory.MODULES,
                     RiskLevel.SAFE,

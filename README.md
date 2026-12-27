@@ -10,13 +10,13 @@
   - Два режима: **`btop / Шкалы`** (24-сегментные шкалы `CPU`, `GPU`, `MEM`, `BAT` + плитки `FPS` и `THERMAL`) и аналоговый **«Режим Стрелка»** (260° тахометр с плавной интерполяцией).
   - **6 готовых профилей телефона (1 тап):** `Автономность`, `Ежедневный баланс`, `Холодный гейминг`, `Турбо / Бенчмарк`, `Ночной / Эко`, `Холодная зарядка (Bypass)`.
   - Профили CPU, выбор частоты экрана (`30 / 60 / 90 / 120 Гц`), очистка кэша/RAM (`drop_caches`).
-- **Управление железом (`CPU | GPU | ZRAM | Термо | Ядро | Лаб`)**
+- **Управление железом (`CPU | GPU | ОЗУ | Термо | Флеш | Лаб`)**
   - **CPU:** покластерные governor и `scaling_min/max`, сброс к стоку.
   - **GPU:** MediaTek `gpufreqv2` + `GED` (динамический потолок / фикс OPP) + fallback `devfreq`.
-  - **ZRAM:** `vm.swappiness`, размер и алгоритм сжатия с защитой от OOM.
+  - **ОЗУ:** профили ОЗУ (`Игры / Многозадачность / Сток`), дефрагментация `compact_memory`, `MGLRU` + `min_ttl_ms`, `watermark_scale_factor`, `min_free_kbytes`, лимит кэша `LMKD` (`max_cached_processes`), шина `LPDDR5X DVFSRC`, а также `ZRAM` (`swappiness`, размер, алгоритм с OOM-защитой).
   - **Термо:** управление `mi_thermald` / `thermald` / `sconfig` (`Сток`, `Игровой`, `Без лимитов`, `Стоп демонов`), снятие лимита яркости, настраиваемая автозащита от перегрева (`Выкл / 47°C / 50°C / 54°C`), 30-секундный стресс-тест CPU, датчики `thermal_zone*` и ручной **Bypass Charging (`input_suspend`)**.
-  - **Ядро:** масштаб анимаций Android (`0.0x–1.0x`), I/O-планировщик (`none / mq-deadline / kyber / bfq / cpq`), `read_ahead_kb`, `TCP Congestion` и `MediaTek FPSGO`.
-  - **Лаб (Экспериментальные функции ядра, runtime-only):** `Top-App uclamp.min` / `latency_sensitive`, `EAS` (`sched_energy_aware`), `MGLRU` (`lru_gen`), `THP`, `dirty_ratio` / `vfs_cache_pressure` / `page-cluster`, MediaTek `GED gpu_boost_level`, `FPSGO boost_ta / boost_VIP / ceiling`, шина памяти `DVFSRC LPDDR5X`, `TCP Fast Open / ECN / Low Latency`, `iostats / nomerges / sm fstrim`, `Thermal HAL Override`, `Fixed Performance Mode`, `SurfaceFlinger HW Overlays` и сброс в 1 тап.
+  - **Флеш:** оптимизация **UFS 4.0** (мониторинг износа и SLC-буфера WriteBooster, `Турбо UFS`, `clkscale_enable`, `clkgate_enable`, `auto_hibern8`, `wb_on`, `enable_wb_buf_flush`), **F2FS `/data`** (`gc_urgent`, `discard_granularity`, `cp_interval`), `blk-mq` (`scheduler`, `read_ahead_kb`, `rq_affinity`, `nr_requests`, `iostats`), `UFS TRIM`, `ART bg-dexopt-job`, анимации Android, TCP и FPSGO.
+  - **Лаб (Тач-буст и эксперименты ядра, runtime-only):** **Тач-буст / отклик экрана** (`Турбо-тач`, `/dev/cpuctl/touch` и `/dev/cpuctl/display` `uclamp`/`latency_sensitive`, `HyperOS Speed Touch`, `touch_doze_analysis`, `long_press_timeout`), `Top-App uclamp`, `EAS`, `MGLRU`, `THP`, `dirty_ratio`, MediaTek `GED / FPSGO / DVFSRC`, `TCP Fast Open / ECN / Low Latency`, `Thermal HAL Override`, `Fixed Performance Mode`, `SurfaceFlinger HW Overlays` и сброс в 1 тап.
 - **Встроенный справочник (`Справка` / `man rigcore`)**
   - Подробная документация по всем функциям приложения и экспериментальным узлам ядра на двух уровнях: **«Просто»** (понятным языком) и **«Подробно / Ядро»** (архитектура Linux, Android Framework и MediaTek) с мгновенным поиском и фильтром по категориям.
 - **SmartIsland и HyperIsland**
@@ -32,7 +32,7 @@
 Требования: **JDK 17+**, **Python 3**, **Android SDK Platform 35** и **Build-Tools**.
 
 ```bash
-# Юнит- и аудит-тесты (63 теста)
+# Юнит- и аудит-тесты (66 тестов)
 bash ./run-tests.sh
 
 # Сборка APK (dist/RigCore-0.1-beta.apk)

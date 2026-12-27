@@ -19,6 +19,7 @@ import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.ExperimentalTweaksEngine;
 import io.github.adekbat307.rigcore.hardware.GpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
+import io.github.adekbat307.rigcore.hardware.StorageMemoryTouchEngine;
 import io.github.adekbat307.rigcore.hardware.SystemTweaksEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalStressEngine;
@@ -85,7 +86,7 @@ public final class HardwareTabView {
         int pad = ThemeTokens.dp(ctx, 16);
         headerPad.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 8));
         UiComponents.SegmentedBar subBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"CPU", "GPU", "ZRAM", "Термо", "Ядро", "Лаб"}, 0, idx -> {
+                ctx, p, new String[]{"CPU", "GPU", "ОЗУ", "Термо", "Флеш", "Лаб"}, 0, idx -> {
             activeSubTab = idx;
             reloadActiveSubTab();
         });
@@ -451,44 +452,211 @@ public final class HardwareTabView {
 
     private void loadZramTab() {
         executor.execute(() -> {
+            RootShell shell = RootShell.getInstance();
             HardwareModels.ZramStatus st = zramRepo.readStatus();
             boolean hasConf = zramRepo.hasExternalSettingsConf();
+            StorageMemoryTouchEngine.TuningState ramSt = StorageMemoryTouchEngine.readState(shell);
+            ExperimentalTweaksEngine.ExperimentalState expSt = ExperimentalTweaksEngine.readState(shell);
             root.post(() -> {
                 if (activeSubTab != 2) return;
                 subContainer.removeAllViews();
+
+                // 1. Live RAM & ZRAM summary card
+                LinearLayout infoBox = UiComponents.makeSurfaceSection(ctx, p);
+                TextView headline = new TextView(ctx);
+                if (st.available) {
+                    headline.setText(String.format(Locale.US, "ZRAM %.1f ГБ · %s · ×%.2f",
+                            st.diskSizeMb / 1024.0, st.activeAlgorithm, st.compressionRatio));
+                } else {
+                    headline.setText("ОЗУ и память Linux VM");
+                }
+                headline.setTextColor(p.accent);
+                headline.setTextSize(17.5f);
+                headline.setTypeface(ThemeTokens.monoFont(ctx, true));
+                infoBox.addView(headline);
+
+                String ramLine = String.format(
+                        Locale.US,
+                        "Своб. ОЗУ: %d МБ · MGLRU: %s (TTL %dмс) · WM: %d · Cached: %s",
+                        st.memAvailableMb,
+                        expSt.mglruEnabled ? "ВКЛ" : "ВЫКЛ",
+                        ramSt.lruMinTtlMs,
+                        ramSt.watermarkScaleFactor,
+                        ramSt.maxCachedProcesses > 0 ? String.valueOf(ramSt.maxCachedProcesses) : "сток"
+                );
+                TextView sub = new TextView(ctx);
+                sub.setText(ramLine);
+                sub.setTextColor(p.textSecondary);
+                sub.setTextSize(10.5f);
+                sub.setTypeface(ThemeTokens.monoFont(ctx, false));
+                sub.setPadding(0, ThemeTokens.dp(ctx, 4), 0, 0);
+                infoBox.addView(sub);
+
+                if (st.available) {
+                    TextView zsub = new TextView(ctx);
+                    zsub.setText(String.format(
+                            Locale.US,
+                            "ZRAM данные: %d МБ -> сжато %d МБ · Swappiness: %d",
+                            st.origDataMb, st.comprDataMb, st.swappiness
+                    ));
+                    zsub.setTextColor(p.textMuted);
+                    zsub.setTextSize(10.5f);
+                    zsub.setTypeface(ThemeTokens.monoFont(ctx, false));
+                    zsub.setPadding(0, ThemeTokens.dp(ctx, 2), 0, 0);
+                    infoBox.addView(zsub);
+                }
+                subContainer.addView(infoBox);
+
+                // 2. 1-Tap RAM Profiles + Defrag / Drop Caches
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Быстрая оптимизация ОЗУ"));
+                LinearLayout ramQuickBox = UiComponents.makeSurfaceSection(ctx, p);
+                int gap = ThemeTokens.dp(ctx, 6);
+
+                LinearLayout profRow = new LinearLayout(ctx);
+                profRow.setOrientation(LinearLayout.HORIZONTAL);
+                addRamProfileBtn(profRow, "Игры", "GAMING", true, gap);
+                addRamProfileBtn(profRow, "Многозадачн.", "MULTITASK", false, gap);
+                addRamProfileBtn(profRow, "Сток ОЗУ", "STOCK", false, 0);
+                ramQuickBox.addView(profRow);
+
+                LinearLayout actRow = new LinearLayout(ctx);
+                actRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                actLp.topMargin = ThemeTokens.dp(ctx, 8);
+
+                TextView compactBtn = UiComponents.makeButton(ctx, p, "Дефрагм. ОЗУ", false, v -> {
+                    v.setEnabled(false);
+                    executor.execute(() -> {
+                        StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.compactMemory(RootShell.getInstance());
+                        root.post(() -> {
+                            v.setEnabled(true);
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                });
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                cLp.rightMargin = gap;
+                actRow.addView(compactBtn, cLp);
+
+                TextView dropBtn = UiComponents.makeButton(ctx, p, "Сброс кэша", false, v -> {
+                    v.setEnabled(false);
+                    executor.execute(() -> {
+                        ThermalStressEngine.RamCleanResult res = ThermalStressEngine.clearRam(RootShell.getInstance());
+                        root.post(() -> {
+                            v.setEnabled(true);
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                });
+                actRow.addView(dropBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                ramQuickBox.addView(actRow, actLp);
+                subContainer.addView(ramQuickBox);
+
+                // 3. Advanced RAM & Linux VM Controls
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Тонкая настройка ОЗУ (MGLRU / VM / LMKD)"));
+                LinearLayout ramTuneBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                if (expSt.hasMglru) {
+                    UiComponents.SwitchRow mglruSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "MGLRU (Multi-Gen LRU)",
+                            "Умное вытеснение страниц Linux 6.1+ (снижает фризы ОЗУ и перезапуски приложений)",
+                            expSt.mglruEnabled
+                    );
+                    mglruSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setMglruEnabled(RootShell.getInstance(), checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? ("MGLRU: " + (checked ? "ВКЛ" : "ВЫКЛ")) : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    ramTuneBox.addView(mglruSw.root);
+                }
+
+                if (ramSt.hasLruMinTtl) {
+                    addExpLabel(ramTuneBox, "MGLRU min_ttl_ms (защита активных страниц от сброса): " + ramSt.lruMinTtlMs + " мс");
+                    int[] ttlVals = {0, 1000, 2000, 5000};
+                    int ttlIdx = findNearestIdx(ttlVals, ramSt.lruMinTtlMs);
+                    UiComponents.SegmentedBar ttlBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0 Сток", "1000мс", "2000мс", "5000мс"}, ttlIdx, idx -> {
+                        int val = ttlVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setLruMinTtlMs(RootShell.getInstance(), val);
+                            root.post(() -> Toast.makeText(ctx, ok ? "min_ttl_ms = " + val + " мс" : "Ошибка записи", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    ramTuneBox.addView(ttlBar.root);
+                }
+
+                addExpLabel(ramTuneBox, "Watermark Scale Factor (ранний kswapd): " + ramSt.watermarkScaleFactor);
+                int[] wmVals = {10, 50, 100, 150};
+                UiComponents.SegmentedBar wmBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"10 Макс", "50 Сток", "100 Плавн", "150 Игры"}, findNearestIdx(wmVals, ramSt.watermarkScaleFactor), idx -> {
+                    int val = wmVals[idx];
+                    executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setWatermarkScaleFactor(RootShell.getInstance(), val);
+                        root.post(() -> Toast.makeText(ctx, ok ? "watermark_scale_factor = " + val : "Ошибка", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                ramTuneBox.addView(wmBar.root);
+
+                addExpLabel(ramTuneBox, "Резерв ядра min_free_kbytes: " + (ramSt.minFreeKbytes / 1024) + " МБ");
+                int[] mfVals = {8192, 13533, 32768, 65536};
+                UiComponents.SegmentedBar mfBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"8 МБ", "13 Сток", "32 МБ", "64 МБ"}, findNearestIdx(mfVals, ramSt.minFreeKbytes), idx -> {
+                    int val = mfVals[idx];
+                    executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setMinFreeKbytes(RootShell.getInstance(), val);
+                        root.post(() -> Toast.makeText(ctx, ok ? "min_free_kbytes = " + val + " КБ" : "Ошибка", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                ramTuneBox.addView(mfBar.root);
+
+                addExpLabel(ramTuneBox, "Лимит кэшированных приложений (LMKD / ActivityManager): "
+                        + (ramSt.maxCachedProcesses > 0 ? ramSt.maxCachedProcesses : "сток"));
+                int[] mcVals = {0, 16, 32, 64, 128};
+                int mcIdx = 0;
+                if (ramSt.maxCachedProcesses > 0) {
+                    mcIdx = ramSt.maxCachedProcesses <= 20 ? 1
+                            : (ramSt.maxCachedProcesses <= 44 ? 2
+                            : (ramSt.maxCachedProcesses <= 96 ? 3 : 4));
+                }
+                UiComponents.SegmentedBar mcBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"Сток", "16", "32", "64", "128"}, mcIdx, idx -> {
+                    int val = mcVals[idx];
+                    executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setMaxCachedProcesses(RootShell.getInstance(), val);
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? (val == 0 ? "max_cached_processes: Сток" : "max_cached_processes = " + val) : "Ошибка device_config",
+                                Toast.LENGTH_SHORT).show());
+                    });
+                });
+                ramTuneBox.addView(mcBar.root);
+
+                if (expSt.hasDvfsrc && !expSt.dvfsrcAvailFreqsHz.isEmpty()) {
+                    ramTuneBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                    long curMhz = Math.round(expSt.dvfsrcCurFreqHz / 1_000_000.0);
+                    long minMhz = Math.round(expSt.dvfsrcMinFreqHz / 1_000_000.0);
+                    addExpLabel(ramTuneBox, "Шина ОЗУ LPDDR5X (DVFSRC) · тек. " + curMhz + " MHz · пол " + minMhz + " MHz");
+                    TextView dramBtn = UiComponents.makeButton(ctx, p, "Выбрать min частоту ОЗУ (" + minMhz + " MHz)", false, v -> {
+                        showDvfsrcPicker(expSt.dvfsrcAvailFreqsHz);
+                    });
+                    ramTuneBox.addView(dramBtn);
+                }
+                subContainer.addView(ramTuneBox);
+
                 if (!st.available) {
                     subContainer.addView(UiComponents.makeNoticeBanner(ctx, p, "Устройство /sys/block/zram0 недоступно.", false));
                     return;
                 }
 
-                LinearLayout infoBox = UiComponents.makeSurfaceSection(ctx, p);
-                TextView headline = new TextView(ctx);
-                headline.setText(String.format(Locale.US, "%.1f ГБ  ·  %s  ·  ×%.2f",
-                        st.diskSizeMb / 1024.0, st.activeAlgorithm, st.compressionRatio));
-                headline.setTextColor(p.accent);
-                headline.setTextSize(20f);
-                headline.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                infoBox.addView(headline);
-
-                TextView sub = new TextView(ctx);
-                sub.setText(String.format(
-                        Locale.US,
-                        "Данные: %d МБ -> сжато %d МБ · Свободная ОЗУ: %d МБ · Swappiness: %d",
-                        st.origDataMb, st.comprDataMb, st.memAvailableMb, st.swappiness
-                ));
-                sub.setTextColor(p.textSecondary);
-                sub.setTextSize(11f);
-                sub.setTypeface(Typeface.MONOSPACE);
-                sub.setPadding(0, ThemeTokens.dp(ctx, 4), 0, 0);
-                infoBox.addView(sub);
-                subContainer.addView(infoBox);
-
-                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Swappiness (мгновенно, без swapoff)"));
+                // 4. ZRAM Swappiness
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "ZRAM Swappiness (мгновенно, без swapoff)"));
                 LinearLayout swapBox = UiComponents.makeSurfaceSection(ctx, p);
                 TextView swapLabel = new TextView(ctx);
                 swapLabel.setText("vm.swappiness = " + st.swappiness);
                 swapLabel.setTextColor(p.textPrimary);
-                swapLabel.setTypeface(Typeface.MONOSPACE);
+                swapLabel.setTypeface(ThemeTokens.monoFont(ctx, false));
                 swapBox.addView(swapLabel);
 
                 SeekBar swapSeek = new SeekBar(ctx);
@@ -510,7 +678,8 @@ public final class HardwareTabView {
                 swapBox.addView(swapSeek);
                 subContainer.addView(swapBox);
 
-                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Размер и алгоритм (с OOM-защитой)"));
+                // 5. ZRAM size & algo
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Размер и алгоритм ZRAM (с OOM-защитой)"));
                 LinearLayout cfgBox = UiComponents.makeSurfaceSection(ctx, p);
                 final long[] selectedBytes = {st.diskSizeBytes};
                 final String[] selectedAlgo = {st.activeAlgorithm};
@@ -568,6 +737,55 @@ public final class HardwareTabView {
                 subContainer.addView(cfgBox);
             });
         });
+    }
+
+    private void addRamProfileBtn(LinearLayout row, String label, String profile, boolean primary, int rightMargin) {
+        TextView btn = UiComponents.makeButton(ctx, p, label, primary, v -> executor.execute(() -> {
+            StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.applyRamProfile(RootShell.getInstance(), profile);
+            root.post(() -> {
+                Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                reloadActiveSubTab();
+            });
+        }));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = rightMargin;
+        row.addView(btn, lp);
+    }
+
+    private void showDvfsrcPicker(List<Long> freqs) {
+        String[] labels = new String[freqs.size()];
+        for (int i = 0; i < freqs.size(); i++) {
+            long m = Math.round(freqs.get(i) / 1_000_000.0);
+            labels[i] = m + " MHz" + (i == 0 ? " (Авто / Сток)" : (i == freqs.size() - 1 ? " (Макс)" : ""));
+        }
+        new AlertDialog.Builder(ctx)
+                .setTitle("Min частота шины DRAM (MTK DVFSRC)")
+                .setItems(labels, (d, which) -> {
+                    long chosenHz = freqs.get(which);
+                    executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setDvfsrcMinFreq(RootShell.getInstance(), chosenHz);
+                        root.post(() -> {
+                            Toast.makeText(ctx,
+                                    ok ? ("DVFSRC min = " + Math.round(chosenHz / 1_000_000.0) + " MHz") : "Ошибка записи DVFSRC",
+                                    Toast.LENGTH_SHORT).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                })
+                .show();
+    }
+
+    private static int findNearestIdx(int[] values, int current) {
+        int best = 0;
+        int bestDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < values.length; i++) {
+            int d = Math.abs(current - values[i]);
+            if (d < bestDiff) {
+                bestDiff = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     private void loadThermalTab() {
@@ -895,38 +1113,170 @@ public final class HardwareTabView {
 
     private void loadKernelTweaksTab() {
         executor.execute(() -> {
-            SystemTweaksEngine.TweaksState st = SystemTweaksEngine.readState(RootShell.getInstance());
+            RootShell shell = RootShell.getInstance();
+            SystemTweaksEngine.TweaksState st = SystemTweaksEngine.readState(shell);
+            StorageMemoryTouchEngine.TuningState flashSt = StorageMemoryTouchEngine.readState(shell);
+            ExperimentalTweaksEngine.ExperimentalState expSt = ExperimentalTweaksEngine.readState(shell);
             root.post(() -> {
                 if (activeSubTab != 4) return;
                 subContainer.removeAllViews();
 
-                // 1. Android System Animation Scales
-                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Скорость анимаций интерфейса Android"));
-                LinearLayout animBox = UiComponents.makeSurfaceSection(ctx, p);
-                float[] scales = {0.0f, 0.5f, 0.75f, 1.0f};
-                int animIdx = 3;
-                for (int i = 0; i < scales.length; i++) {
-                    if (Math.abs(st.animScale - scales[i]) <= 0.1f) {
-                        animIdx = i;
-                        break;
-                    }
-                }
-                UiComponents.SegmentedBar animBar = new UiComponents.SegmentedBar(
-                        ctx, p, new String[]{"0.0x", "0.5x", "0.75x", "1.0x"}, animIdx, idx -> {
-                    float target = scales[idx];
-                    executor.execute(() -> {
-                        boolean ok = SystemTweaksEngine.setAnimationScale(RootShell.getInstance(), target);
-                        root.post(() -> Toast.makeText(ctx,
-                                ok ? "Масштаб анимаций: " + target + "x" : "Ошибка записи настроек",
-                                Toast.LENGTH_SHORT).show());
-                    });
-                });
-                animBox.addView(animBar.root);
-                subContainer.addView(animBox);
+                int gap = ThemeTokens.dp(ctx, 8);
 
-                // 2. Block I/O Scheduler & Read-Ahead
+                // 1. UFS 4.0 Flash Controller Status & 1-Tap Turbo
+                if (!flashSt.ufsDir.isEmpty()) {
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Флеш-память UFS (контроллер и кэш)"));
+                    LinearLayout ufsBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                    TextView ufsHdr = new TextView(ctx);
+                    ufsHdr.setText(String.format(
+                            Locale.US,
+                            "UFS: %d / %d MHz · SLC WriteBooster: %d%% · %s",
+                            flashSt.ufsCurMhz, flashSt.ufsMaxMhz, flashSt.ufsWbAvailPct, flashSt.formatUfsHealthLabel()
+                    ));
+                    ufsHdr.setTextColor(flashSt.isUfsTurboActive() ? p.warn : p.ok);
+                    ufsHdr.setTextSize(11f);
+                    ufsHdr.setTypeface(ThemeTokens.monoFont(ctx, true));
+                    ufsHdr.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 8));
+                    ufsBox.addView(ufsHdr);
+
+                    LinearLayout ufsPresetRow = new LinearLayout(ctx);
+                    ufsPresetRow.setOrientation(LinearLayout.HORIZONTAL);
+                    TextView turboBtn = UiComponents.makeButton(ctx, p, "Турбо UFS (Макс)", flashSt.isUfsTurboActive(), v -> {
+                        executor.execute(() -> {
+                            StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.applyUfsTurboPreset(
+                                    RootShell.getInstance(), flashSt.ufsDir, flashSt.f2fsDir, st.blockDevicePath, true);
+                            root.post(() -> {
+                                Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                                reloadActiveSubTab();
+                            });
+                        });
+                    });
+                    LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    tLp.rightMargin = gap;
+                    ufsPresetRow.addView(turboBtn, tLp);
+
+                    TextView stockUfsBtn = UiComponents.makeButton(ctx, p, "Сток UFS", !flashSt.isUfsTurboActive(), v -> {
+                        executor.execute(() -> {
+                            StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.applyUfsTurboPreset(
+                                    RootShell.getInstance(), flashSt.ufsDir, flashSt.f2fsDir, st.blockDevicePath, false);
+                            root.post(() -> {
+                                Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                                reloadActiveSubTab();
+                            });
+                        });
+                    });
+                    ufsPresetRow.addView(stockUfsBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    ufsBox.addView(ufsPresetRow);
+
+                    ufsBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                    UiComponents.SwitchRow clkScaleSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "UFS Clock Scaling (экономия шины)",
+                            "ВЫКЛ фиксирует контроллер флеш-памяти на максимальной частоте (" + flashSt.ufsMaxMhz + " MHz)",
+                            flashSt.ufsClkScale
+                    );
+                    clkScaleSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setUfsClkScale(RootShell.getInstance(), flashSt.ufsDir, checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "clkscale_enable = " + (checked ? 1 : 0) : "Ошибка записи UFS", Toast.LENGTH_SHORT).show());
+                    }));
+                    ufsBox.addView(clkScaleSw.root);
+
+                    UiComponents.SwitchRow clkGateSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "UFS Clock Gating (усыпление такта)",
+                            "ВЫКЛ убирает задержку пробуждения контроллера флеш-памяти",
+                            flashSt.ufsClkGate
+                    );
+                    clkGateSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setUfsClkGate(RootShell.getInstance(), flashSt.ufsDir, checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "clkgate_enable = " + (checked ? 1 : 0) : "Ошибка записи UFS", Toast.LENGTH_SHORT).show());
+                    }));
+                    ufsBox.addView(clkGateSw.root);
+
+                    addExpLabel(ufsBox, "UFS Auto-Hibern8 (микросон шины, 0 = мгновенный отклик): " + flashSt.ufsAutoHibern8Us + " мкс");
+                    int[] ahVals = {0, 2000, 5000, 10000};
+                    UiComponents.SegmentedBar ahBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0 Выкл", "2мс Сток", "5мс", "10мс"}, findNearestIdx(ahVals, flashSt.ufsAutoHibern8Us), idx -> {
+                        int us = ahVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setUfsAutoHibern8(RootShell.getInstance(), flashSt.ufsDir, us);
+                            root.post(() -> Toast.makeText(ctx, ok ? "auto_hibern8 = " + us + " мкс" : "Ошибка UFS", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    ufsBox.addView(ahBar.root);
+                    ufsBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                    UiComponents.SwitchRow wbSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "UFS WriteBooster (SLC турбо-кэш)",
+                            "Быстрая запись через выделенный SLC-буфер флеш-памяти (рекомендуется ВКЛ)",
+                            flashSt.ufsWbOn
+                    );
+                    wbSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setUfsWriteBooster(RootShell.getInstance(), flashSt.ufsDir, checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "WriteBooster: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка UFS", Toast.LENGTH_SHORT).show());
+                    }));
+                    ufsBox.addView(wbSw.root);
+
+                    UiComponents.SwitchRow wbFlushSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "Ускоренный сброс SLC WriteBooster",
+                            "Проактивно освобождает турбо-кэш записи в простое (enable_wb_buf_flush)",
+                            flashSt.ufsWbFlushEn
+                    );
+                    wbFlushSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setUfsWbBufFlush(RootShell.getInstance(), flashSt.ufsDir, checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "wb_buf_flush: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка UFS", Toast.LENGTH_SHORT).show());
+                    }));
+                    ufsBox.addView(wbFlushSw.root);
+                    subContainer.addView(ufsBox);
+                }
+
+                // 2. F2FS /data Filesystem Tuning
+                if (!flashSt.f2fsDir.isEmpty()) {
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Файловая система F2FS (/data)"));
+                    LinearLayout f2Box = UiComponents.makeSurfaceSection(ctx, p);
+
+                    addExpLabel(f2Box, "Сборка мусора F2FS (gc_urgent): " + flashSt.f2fsGcUrgent);
+                    int gcIdx = Math.max(0, Math.min(2, flashSt.f2fsGcUrgent));
+                    UiComponents.SegmentedBar gcBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0 Авто", "1 Срочная", "2 Фон"}, gcIdx, idx -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setF2fsGcUrgent(RootShell.getInstance(), flashSt.f2fsDir, idx);
+                        root.post(() -> Toast.makeText(ctx, ok ? "F2FS gc_urgent = " + idx : "Ошибка записи F2FS", Toast.LENGTH_SHORT).show());
+                    }));
+                    f2Box.addView(gcBar.root);
+
+                    addExpLabel(f2Box, "Пакетный TRIM (discard_granularity, выше = меньше износ): " + flashSt.f2fsDiscardGranularity + " бл.");
+                    int[] dgVals = {1, 16, 64};
+                    UiComponents.SegmentedBar dgBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"1 (4КБ)", "16 Сток", "64 Ресурс"}, findNearestIdx(dgVals, flashSt.f2fsDiscardGranularity), idx -> {
+                        int val = dgVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setF2fsDiscardGranularity(RootShell.getInstance(), flashSt.f2fsDir, val);
+                            root.post(() -> Toast.makeText(ctx, ok ? "discard_granularity = " + val : "Ошибка F2FS", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    f2Box.addView(dgBar.root);
+
+                    addExpLabel(f2Box, "Интервал checkpoint F2FS (cp_interval): " + flashSt.f2fsCpIntervalSec + " с");
+                    int[] cpVals = {30, 60, 120};
+                    UiComponents.SegmentedBar cpBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"30с Сток", "60с", "120с"}, findNearestIdx(cpVals, flashSt.f2fsCpIntervalSec), idx -> {
+                        int val = cpVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setF2fsCpInterval(RootShell.getInstance(), flashSt.f2fsDir, val);
+                            root.post(() -> Toast.makeText(ctx, ok ? "F2FS cp_interval = " + val + "с" : "Ошибка F2FS", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    f2Box.addView(cpBar.root);
+                    subContainer.addView(f2Box);
+                }
+
+                // 3. Block I/O Queue & Maintenance (TRIM + ART)
                 if (!st.blockDevicePath.isEmpty()) {
-                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Хранилище и I/O (" + st.blockDevicePath + ")"));
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Очередь blk-mq (" + st.blockDevicePath + ") и TRIM"));
                     LinearLayout ioBox = UiComponents.makeSurfaceSection(ctx, p);
 
                     TextView ioBtn = UiComponents.makeButton(ctx, p, "I/O планировщик: " + st.activeIoScheduler, false, v -> {
@@ -948,37 +1298,117 @@ public final class HardwareTabView {
                     });
                     ioBox.addView(ioBtn);
 
-                    TextView raLbl = new TextView(ctx);
-                    raLbl.setText("Буфер упреждающего чтения (read_ahead_kb): " + st.readAheadKb + " КБ");
-                    raLbl.setTextColor(p.textSecondary);
-                    raLbl.setTextSize(12f);
-                    raLbl.setTypeface(ThemeTokens.monoFont(ctx, false));
-                    raLbl.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 6));
-                    ioBox.addView(raLbl);
-
-                    int[] raVals = {128, 256, 512, 1024};
-                    int raIdx = 0;
-                    for (int i = 0; i < raVals.length; i++) if (raVals[i] == st.readAheadKb) raIdx = i;
+                    addExpLabel(ioBox, "Упреждающее чтение (read_ahead_kb): " + st.readAheadKb + " КБ");
+                    int[] raVals = {128, 256, 512, 1024, 2048};
                     UiComponents.SegmentedBar raBar = new UiComponents.SegmentedBar(
-                            ctx, p, new String[]{"128 КБ", "256 КБ", "512 КБ", "1024 КБ"}, raIdx, idx -> {
+                            ctx, p, new String[]{"128", "256", "512", "1024", "2048"}, findNearestIdx(raVals, st.readAheadKb), idx -> {
                         int targetKb = raVals[idx];
                         executor.execute(() -> {
                             boolean ok = SystemTweaksEngine.setReadAheadKb(RootShell.getInstance(), st.blockDevicePath, targetKb);
-                            root.post(() -> {
-                                if (ok) raLbl.setText("Буфер упреждающего чтения (read_ahead_kb): " + targetKb + " КБ");
-                                Toast.makeText(ctx, ok ? "Read-ahead: " + targetKb + " КБ" : "Ошибка записи", Toast.LENGTH_SHORT).show();
-                            });
+                            root.post(() -> Toast.makeText(ctx, ok ? "Read-ahead: " + targetKb + " КБ" : "Ошибка записи", Toast.LENGTH_SHORT).show());
                         });
                     });
                     ioBox.addView(raBar.root);
+
+                    addExpLabel(ioBox, "I/O CPU Affinity (rq_affinity, 2 = ядро-инициатор): " + flashSt.blockRqAffinity);
+                    int rqIdx = Math.max(0, Math.min(2, flashSt.blockRqAffinity));
+                    UiComponents.SegmentedBar rqBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0 Выкл", "1 Сток", "2 Макс"}, rqIdx, idx -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setBlockRqAffinity(RootShell.getInstance(), st.blockDevicePath, idx);
+                        root.post(() -> Toast.makeText(ctx, ok ? "rq_affinity = " + idx : "Ошибка записи", Toast.LENGTH_SHORT).show());
+                    }));
+                    ioBox.addView(rqBar.root);
+
+                    addExpLabel(ioBox, "Глубина очереди (nr_requests): " + flashSt.blockNrRequests);
+                    int[] nrVals = {32, 63, 128};
+                    UiComponents.SegmentedBar nrBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"32", "63 Сток", "128"}, findNearestIdx(nrVals, flashSt.blockNrRequests), idx -> {
+                        int depth = nrVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setBlockNrRequests(RootShell.getInstance(), st.blockDevicePath, depth);
+                            root.post(() -> Toast.makeText(ctx, ok ? "nr_requests = " + depth : "Ошибка записи", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    ioBox.addView(nrBar.root);
+
+                    ioBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                    UiComponents.SwitchRow ioStatRow = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "Block I/O Stats",
+                            "ВЫКЛ убирает подсчёт статистики диска на каждый запрос",
+                            expSt.blockIoStats
+                    );
+                    ioStatRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setBlockIoStats(RootShell.getInstance(), st.blockDevicePath, checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "iostats = " + (checked ? 1 : 0) : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    ioBox.addView(ioStatRow.root);
+
+                    LinearLayout maintRow = new LinearLayout(ctx);
+                    maintRow.setOrientation(LinearLayout.HORIZONTAL);
+                    LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    mLp.topMargin = ThemeTokens.dp(ctx, 8);
+
+                    TextView trimBtn = UiComponents.makeButton(ctx, p, "UFS TRIM", true, v -> {
+                        v.setEnabled(false);
+                        Toast.makeText(ctx, "Выполнение sm fstrim...", Toast.LENGTH_SHORT).show();
+                        executor.execute(() -> {
+                            ExperimentalTweaksEngine.ActionResult res = ExperimentalTweaksEngine.runFstrim(RootShell.getInstance());
+                            root.post(() -> {
+                                v.setEnabled(true);
+                                Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                            });
+                        });
+                    });
+                    LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    trLp.rightMargin = gap;
+                    maintRow.addView(trimBtn, trLp);
+
+                    TextView dexBtn = UiComponents.makeButton(ctx, p, "ART Dexopt", false, v -> {
+                        v.setEnabled(false);
+                        Toast.makeText(ctx, "Запуск bg-dexopt-job (оптимизация приложений)...", Toast.LENGTH_SHORT).show();
+                        executor.execute(() -> {
+                            StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.runBgDexopt(RootShell.getInstance());
+                            root.post(() -> {
+                                v.setEnabled(true);
+                                Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                            });
+                        });
+                    });
+                    maintRow.addView(dexBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    ioBox.addView(maintRow, mLp);
                     subContainer.addView(ioBox);
                 }
 
-                // 3. TCP Congestion Control + MTK FPSGO
-                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Сеть TCP и MediaTek FPSGO"));
-                LinearLayout netBox = UiComponents.makeSurfaceSection(ctx, p);
+                // 4. Animations + TCP + FPSGO
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Анимации, сеть TCP и FPSGO"));
+                LinearLayout sysBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                addExpLabel(sysBox, "Скорость анимаций интерфейса Android");
+                float[] scales = {0.0f, 0.5f, 0.75f, 1.0f};
+                int animIdx = 3;
+                for (int i = 0; i < scales.length; i++) {
+                    if (Math.abs(st.animScale - scales[i]) <= 0.1f) {
+                        animIdx = i;
+                        break;
+                    }
+                }
+                UiComponents.SegmentedBar animBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"0.0x", "0.5x", "0.75x", "1.0x"}, animIdx, idx -> {
+                    float target = scales[idx];
+                    executor.execute(() -> {
+                        boolean ok = SystemTweaksEngine.setAnimationScale(RootShell.getInstance(), target);
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? "Масштаб анимаций: " + target + "x" : "Ошибка записи настроек",
+                                Toast.LENGTH_SHORT).show());
+                    });
+                });
+                sysBox.addView(animBar.root);
 
                 if (!st.availableTcp.isEmpty()) {
+                    sysBox.addView(UiComponents.makeHairlineDivider(ctx, p));
                     TextView tcpBtn = UiComponents.makeButton(ctx, p, "TCP Congestion: " + st.activeTcp, false, v -> {
                         String[] arr = st.availableTcp.toArray(new String[0]);
                         new AlertDialog.Builder(ctx)
@@ -995,13 +1425,11 @@ public final class HardwareTabView {
                                 })
                                 .show();
                     });
-                    netBox.addView(tcpBtn);
+                    sysBox.addView(tcpBtn);
                 }
 
                 if (st.hasFpsgo) {
-                    if (!st.availableTcp.isEmpty()) {
-                        netBox.addView(UiComponents.makeHairlineDivider(ctx, p));
-                    }
+                    sysBox.addView(UiComponents.makeHairlineDivider(ctx, p));
                     UiComponents.SwitchRow fpsgoRow = UiComponents.makeSwitchRow(
                             ctx, p,
                             "MediaTek FPSGO (стабилизатор кадров)",
@@ -1014,9 +1442,9 @@ public final class HardwareTabView {
                                 ok ? ("FPSGO: " + (checked ? "ВКЛ" : "ВЫКЛ")) : "Ошибка записи FPSGO",
                                 Toast.LENGTH_SHORT).show());
                     }));
-                    netBox.addView(fpsgoRow.root);
+                    sysBox.addView(fpsgoRow.root);
                 }
-                subContainer.addView(netBox);
+                subContainer.addView(sysBox);
             });
         });
     }
@@ -1030,7 +1458,9 @@ public final class HardwareTabView {
 
     private void loadExperimentalTab() {
         executor.execute(() -> {
-            ExperimentalTweaksEngine.ExperimentalState st = ExperimentalTweaksEngine.readState(RootShell.getInstance());
+            RootShell shell = RootShell.getInstance();
+            ExperimentalTweaksEngine.ExperimentalState st = ExperimentalTweaksEngine.readState(shell);
+            StorageMemoryTouchEngine.TuningState smt = StorageMemoryTouchEngine.readState(shell);
             root.post(() -> {
                 if (activeSubTab != 5) return;
                 subContainer.removeAllViews();
@@ -1060,6 +1490,9 @@ public final class HardwareTabView {
                     executor.execute(() -> {
                         ExperimentalTweaksEngine.ActionResult res = ExperimentalTweaksEngine.resetAllToStock(
                                 RootShell.getInstance(), st.blockDevPath, lowestDvfsrc);
+                        StorageMemoryTouchEngine.applyTouchTurboPreset(RootShell.getInstance(), false);
+                        StorageMemoryTouchEngine.applyUfsTurboPreset(
+                                RootShell.getInstance(), smt.ufsDir, smt.f2fsDir, smt.blockDevPath, false);
                         root.post(() -> {
                             if (res.success) {
                                 sessionThermalHalOverride = false;
@@ -1073,6 +1506,144 @@ public final class HardwareTabView {
                 });
                 topActions.addView(resetBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 subContainer.addView(topActions);
+
+                // 0. Touch Boost & Screen Responsiveness
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Тач-буст и отклик экрана"));
+                LinearLayout touchBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                TextView touchHdr = new TextView(ctx);
+                touchHdr.setText(String.format(
+                        Locale.US,
+                        "touch_boost: %s · touch uclamp: %d%% · disp: %d%% · long_press: %dмс",
+                        smt.touchBoostDaemonRunning ? "RUN" : "OFF",
+                        smt.touchUclampMinPct, smt.displayUclampMinPct, smt.longPressTimeoutMs
+                ));
+                touchHdr.setTextColor(smt.isTouchTurboActive() ? p.accent : p.textSecondary);
+                touchHdr.setTextSize(10.5f);
+                touchHdr.setTypeface(ThemeTokens.monoFont(ctx, true));
+                touchHdr.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 8));
+                touchBox.addView(touchHdr);
+
+                LinearLayout touchPresetRow = new LinearLayout(ctx);
+                touchPresetRow.setOrientation(LinearLayout.HORIZONTAL);
+                TextView tOnBtn = UiComponents.makeButton(ctx, p, "Турбо-тач (ВКЛ)", smt.isTouchTurboActive(), v -> {
+                    executor.execute(() -> {
+                        StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.applyTouchTurboPreset(RootShell.getInstance(), true);
+                        root.post(() -> {
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                });
+                LinearLayout.LayoutParams toLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                toLp.rightMargin = gap;
+                touchPresetRow.addView(tOnBtn, toLp);
+
+                TextView tOffBtn = UiComponents.makeButton(ctx, p, "Сток тача", !smt.isTouchTurboActive(), v -> {
+                    executor.execute(() -> {
+                        StorageMemoryTouchEngine.ActionResult res = StorageMemoryTouchEngine.applyTouchTurboPreset(RootShell.getInstance(), false);
+                        root.post(() -> {
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                });
+                touchPresetRow.addView(tOffBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                touchBox.addView(touchPresetRow);
+                touchBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                if (smt.hasTouchUclamp) {
+                    addExpLabel(touchBox, "Touch cgroup uclamp.min (буст обработки касаний): " + smt.touchUclampMinPct + "%");
+                    int[] tuVals = {0, 20, 40, 60};
+                    UiComponents.SegmentedBar tuBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0% Сток", "20%", "40%", "60%"}, findNearestIdx(tuVals, smt.touchUclampMinPct), idx -> {
+                        int pct = tuVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setTouchUclampMin(RootShell.getInstance(), pct);
+                            root.post(() -> Toast.makeText(ctx, ok ? "touch uclamp.min = " + pct + "%" : "Ошибка uclamp", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    touchBox.addView(tuBar.root);
+
+                    UiComponents.SwitchRow tLatSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "Touch Latency Sensitive",
+                            "Мгновенный вывод ядер из сна при касании экрана (/dev/cpuctl/touch)",
+                            smt.touchLatencySensitive
+                    );
+                    tLatSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setTouchLatencySensitive(RootShell.getInstance(), checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "touch latency: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    touchBox.addView(tLatSw.root);
+                }
+
+                if (smt.hasDisplayUclamp) {
+                    touchBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                    addExpLabel(touchBox, "Display / SurfaceFlinger uclamp.min (отклик кадра): " + smt.displayUclampMinPct + "%");
+                    int[] duVals = {0, 15, 25, 45};
+                    UiComponents.SegmentedBar duBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0% Сток", "15%", "25%", "45%"}, findNearestIdx(duVals, smt.displayUclampMinPct), idx -> {
+                        int pct = duVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = StorageMemoryTouchEngine.setDisplayUclampMin(RootShell.getInstance(), pct);
+                            root.post(() -> Toast.makeText(ctx, ok ? "display uclamp.min = " + pct + "%" : "Ошибка", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    touchBox.addView(duBar.root);
+
+                    UiComponents.SwitchRow dLatSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "Display Latency Sensitive",
+                            "Приоритет отрисовки кадра сразу после касания (/dev/cpuctl/display)",
+                            smt.displayLatencySensitive
+                    );
+                    dLatSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setDisplayLatencySensitive(RootShell.getInstance(), checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "display latency: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    touchBox.addView(dLatSw.root);
+                }
+
+                touchBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                UiComponents.SwitchRow speedTouchSw = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "HyperOS Speed Touch (cloud_turbo_sched)",
+                        "Ускоренный планировщик касаний прошивки Xiaomi/HyperOS",
+                        smt.miSpeedTouch
+                );
+                speedTouchSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                    boolean ok = StorageMemoryTouchEngine.setMiSpeedTouch(RootShell.getInstance(), checked);
+                    root.post(() -> Toast.makeText(ctx, ok ? "Speed Touch: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                }));
+                touchBox.addView(speedTouchSw.root);
+
+                if (smt.hasTouchDev) {
+                    UiComponents.SwitchRow dozeSw = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "Touch Doze (экономия контроллера тача)",
+                            "ВЫКЛ не даёт контроллеру сенсора засыпать между касаниями (touch_doze_analysis)",
+                            smt.touchDozeAnalysis
+                    );
+                    dozeSw.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setTouchDozeAnalysis(RootShell.getInstance(), checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "touch_doze = " + (checked ? 1 : 0) : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    touchBox.addView(dozeSw.root);
+                }
+
+                addExpLabel(touchBox, "Задержка долгого нажатия (long_press_timeout): " + smt.longPressTimeoutMs + " мс");
+                int[] lpVals = {200, 250, 300, 400};
+                UiComponents.SegmentedBar lpBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"200мс", "250мс", "300мс", "400 Сток"}, findNearestIdx(lpVals, smt.longPressTimeoutMs), idx -> {
+                    int ms = lpVals[idx];
+                    executor.execute(() -> {
+                        boolean ok = StorageMemoryTouchEngine.setLongPressTimeoutMs(RootShell.getInstance(), ms);
+                        root.post(() -> Toast.makeText(ctx, ok ? "long_press_timeout = " + ms + " мс" : "Ошибка", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                touchBox.addView(lpBar.root);
+                subContainer.addView(touchBox);
 
                 // 1. Scheduler: Uclamp + EAS
                 if (st.hasTopAppUclamp || st.hasEas) {
