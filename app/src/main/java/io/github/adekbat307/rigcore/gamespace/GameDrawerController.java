@@ -175,13 +175,6 @@ public final class GameDrawerController {
         );
         lp.gravity = Gravity.CENTER_VERTICAL | (left ? Gravity.START : Gravity.END);
         lp.x = ThemeTokens.dp(ctx, 8);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && currentPalette().style.isGlass) {
-            try {
-                lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                lp.setBlurBehindRadius(36);
-            } catch (Exception ignored) {
-            }
-        }
         try {
             wm.addView(drawerView, lp);
             drawerOpen = true;
@@ -209,19 +202,9 @@ public final class GameDrawerController {
         int pad = ThemeTokens.dp(ctx, pal.style.sectionPaddingDp);
         panel.setPadding(pad, pad, pad, pad);
 
-        GradientDrawable bg;
-        if (pal.style.isGlass) {
-            int rgb = pal.surface & 0x00FFFFFF;
-            bg = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{(0xCC << 24) | rgb, (0xB0 << 24) | rgb}
-            );
-            bg.setStroke(ThemeTokens.dp(ctx, 1), pal.isDark ? 0x4DFFFFFF : 0xAAFFFFFF);
-        } else {
-            bg = new GradientDrawable();
-            bg.setColor((0xF2 << 24) | (pal.surface & 0x00FFFFFF));
-            bg.setStroke(ThemeTokens.dp(ctx, 1), pal.border);
-        }
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor((0xF2 << 24) | (pal.surface & 0x00FFFFFF));
+        bg.setStroke(ThemeTokens.dp(ctx, 1), pal.border);
         bg.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.cardRadiusDp));
         panel.setBackground(bg);
 

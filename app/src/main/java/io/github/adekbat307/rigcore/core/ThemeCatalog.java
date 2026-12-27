@@ -6,21 +6,19 @@ import java.util.List;
 
 public final class ThemeCatalog {
 
-    public static final String ID_OBSIDIAN_AMBER = "obsidian_amber";
-    public static final String ID_PAPER_AMBER = "paper_amber";
-    public static final String ID_OLED_TITANIUM = "oled_titanium";
-    public static final String ID_NORDIC_SLATE = "nordic_slate";
-    public static final String ID_ESPRESSO_COPPER = "espresso_copper";
-    public static final String ID_EINK_MONO = "eink_mono";
-    public static final String ID_MIDNIGHT_COBALT = "midnight_cobalt";
-    public static final String ID_FOREST_OLIVE = "forest_olive";
-    public static final String ID_CRIMSON_CARBON = "crimson_carbon";
-    public static final String ID_SANDSTONE_DAY = "sandstone_day";
+    public static final String ID_ARCH_DARK = "arch_dark";
+    public static final String ID_MINT_DARK = "mint_dark";
+    public static final String ID_GRUVBOX_DARK = "gruvbox_dark";
+    public static final String ID_NORD_DARK = "nord_dark";
+    public static final String ID_CATPPUCCIN_MOCHA = "catppuccin_mocha";
+    public static final String ID_TTY_OLED = "tty_oled";
+
+    private ThemeCatalog() {
+    }
 
     public enum FontPack {
-        INTER("Inter", "Чистый студийный гротеск (OFL)"),
-        RUBIK("Rubik", "Мягкий округлый шрифт HyperOS / ColorOS (OFL)"),
-        JETBRAINS_MONO("JetBrains Mono", "Технический приборный моноширинный (OFL)"),
+        JETBRAINS_MONO("JetBrains Mono", "Терминальный моноширинный (OFL)"),
+        INTER("Inter", "Чистый Linux-десктоп гротеск (OFL)"),
         SYSTEM("Системный", "Шрифт прошивки Android");
 
         public final String displayName;
@@ -32,24 +30,20 @@ public final class ThemeCatalog {
         }
 
         public static FontPack fromId(String id) {
-            if (id == null) return INTER;
+            if (id == null) return JETBRAINS_MONO;
+            String norm = id.trim().toUpperCase();
+            if ("RUBIK".equals(norm)) return INTER;
             try {
-                return FontPack.valueOf(id.trim().toUpperCase());
+                return FontPack.valueOf(norm);
             } catch (IllegalArgumentException ignored) {
-                return INTER;
+                return JETBRAINS_MONO;
             }
         }
     }
 
-    private ThemeCatalog() {
-    }
-
     public enum SurfaceStyle {
-        INSTRUMENT("Прибор", "Чёткие 1px грани и инженерная сетка", 10f, 8f, 8f, 14, 1, false, false, true, false),
-        MIUI("MIUI / HyperOS", "Крупные скругления 20dp без рамок и мягкие карточки", 20f, 14f, 22f, 16, 0, false, false, false, false),
-        AOSP("Чистый Android", "Material You: капсульные кнопки и пилюля в навигации", 16f, 20f, 22f, 16, 1, true, false, false, false),
-        COLOROS("ColorOS", "Воздушный акваморфный стиль с акцентными полосами", 18f, 12f, 14f, 16, 1, false, true, false, false),
-        GLASS("Стекло · Liquid Glass", "Аппаратное размытие обоев Android 12+ и матовые грани", 22f, 16f, 22f, 16, 1, true, false, false, true);
+        TUI("Arch / TUI", "Строгие 3dp рамки 1px в стиле btop / i3 / Hyprland", 3f, 2f, 2f, 12, 1, true),
+        GTK("Mint / GTK", "Чистые 7dp окна в стиле Linux Mint-Y / Cinnamon", 7f, 5f, 5f, 14, 1, false);
 
         public final String displayName;
         public final String subtitle;
@@ -58,10 +52,7 @@ public final class ThemeCatalog {
         public final float segmentRadiusDp;
         public final int sectionPaddingDp;
         public final int borderWidthDp;
-        public final boolean navPillIndicator;
-        public final boolean accentSectionBar;
-        public final boolean uppercaseHeaders;
-        public final boolean isGlass;
+        public final boolean monospaceUi;
 
         SurfaceStyle(
                 String displayName,
@@ -71,10 +62,7 @@ public final class ThemeCatalog {
                 float segmentRadiusDp,
                 int sectionPaddingDp,
                 int borderWidthDp,
-                boolean navPillIndicator,
-                boolean accentSectionBar,
-                boolean uppercaseHeaders,
-                boolean isGlass) {
+                boolean monospaceUi) {
             this.displayName = displayName;
             this.subtitle = subtitle;
             this.cardRadiusDp = cardRadiusDp;
@@ -82,22 +70,16 @@ public final class ThemeCatalog {
             this.segmentRadiusDp = segmentRadiusDp;
             this.sectionPaddingDp = sectionPaddingDp;
             this.borderWidthDp = borderWidthDp;
-            this.navPillIndicator = navPillIndicator;
-            this.accentSectionBar = accentSectionBar;
-            this.uppercaseHeaders = uppercaseHeaders;
-            this.isGlass = isGlass;
+            this.monospaceUi = monospaceUi;
         }
 
         public static SurfaceStyle fromId(String id) {
-            if (id == null) return INSTRUMENT;
+            if (id == null) return TUI;
             String norm = id.trim().toUpperCase();
-            if ("SOFT".equals(norm)) return MIUI;
-            if ("COMPACT".equals(norm)) return INSTRUMENT;
-            try {
-                return SurfaceStyle.valueOf(norm);
-            } catch (IllegalArgumentException ignored) {
-                return INSTRUMENT;
+            if ("GTK".equals(norm) || "MIUI".equals(norm) || "COLOROS".equals(norm) || "AOSP".equals(norm) || "SOFT".equals(norm)) {
+                return GTK;
             }
+            return TUI;
         }
     }
 
@@ -158,97 +140,61 @@ public final class ThemeCatalog {
         }
     }
 
-    public static final ThemeSpec OBSIDIAN_AMBER = new ThemeSpec(
-            ID_OBSIDIAN_AMBER, "Графит · Янтарь", "Базовая приборная тёмная", true,
-            0xFF0E1012, 0xFF15181C, 0xFF1D2127, 0xFF262B33,
-            0xFFECEFF2, 0xFF8B949E, 0xFF5C646E,
-            0xFFE09638, 0xFF241C12, 0xFF0E1012,
-            0xFF4EA879, 0xFFE09638, 0xFFD9534F
+    public static final ThemeSpec ARCH_DARK = new ThemeSpec(
+            ID_ARCH_DARK, "Arch Linux", "Тёмный графит и фирменный Arch Blue (#1793D1)", true,
+            0xFF0E1116, 0xFF151A22, 0xFF1D2430, 0xFF2B3444,
+            0xFFE6EDF3, 0xFF8B98A8, 0xFF5D6A7A,
+            0xFF1793D1, 0xFF102433, 0xFFFFFFFF,
+            0xFF4CA978, 0xFFD99B3E, 0xFFD9534F
     );
 
-    public static final ThemeSpec OLED_TITANIUM = new ThemeSpec(
-            ID_OLED_TITANIUM, "OLED · Титан", "Чистый чёрный AMOLED", true,
-            0xFF000000, 0xFF0B0D10, 0xFF15181E, 0xFF22272F,
-            0xFFF2F4F7, 0xFF939BA6, 0xFF5F6874,
-            0xFFD4DAE2, 0xFF1B1F26, 0xFF0B0D10,
+    public static final ThemeSpec MINT_DARK = new ThemeSpec(
+            ID_MINT_DARK, "Linux Mint-Y", "Тёмный графит и спокойный Mint-Y шалфей", true,
+            0xFF191D1F, 0xFF212629, 0xFF2A3034, 0xFF394146,
+            0xFFECF0EC, 0xFF96A39B, 0xFF66736B,
+            0xFF77B255, 0xFF1E2D1A, 0xFF0F140E,
+            0xFF77B255, 0xFFD89D42, 0xFFD95B55
+    );
+
+    public static final ThemeSpec GRUVBOX_DARK = new ThemeSpec(
+            ID_GRUVBOX_DARK, "Gruvbox Dark", "Классическая терминальная тёплая охра", true,
+            0xFF1D2021, 0xFF262626, 0xFF32302F, 0xFF45403D,
+            0xFFEBDBB2, 0xFFA89984, 0xFF7C6F64,
+            0xFFD79921, 0xFF332814, 0xFF1D2021,
+            0xFF98971A, 0xFFD79921, 0xFFCC241D
+    );
+
+    public static final ThemeSpec NORD_DARK = new ThemeSpec(
+            ID_NORD_DARK, "Nord", "Арктический тёмный сланец и лёд", true,
+            0xFF1D222B, 0xFF242B36, 0xFF2E3644, 0xFF3D4759,
+            0xFFECEFF4, 0xFF9BA7BA, 0xFF6A778C,
+            0xFF88C0D0, 0xFF1E323A, 0xFF141820,
+            0xFFA3BE8C, 0xFFEBCB8B, 0xFFBF616A
+    );
+
+    public static final ThemeSpec CATPPUCCIN_MOCHA = new ThemeSpec(
+            ID_CATPPUCCIN_MOCHA, "Catppuccin Mocha", "Тёмный Linux-рисинг и мягкий сапфир", true,
+            0xFF181825, 0xFF1E1E2E, 0xFF28293D, 0xFF3A3C54,
+            0xFFCDD6F4, 0xFF9399B2, 0xFF6C7086,
+            0xFF89B4FA, 0xFF1E273D, 0xFF11111B,
+            0xFFA6E3A1, 0xFFF9E2AF, 0xFFF38BA8
+    );
+
+    public static final ThemeSpec TTY_OLED = new ThemeSpec(
+            ID_TTY_OLED, "TTY / OLED", "Чистый чёрный AMOLED-терминал", true,
+            0xFF000000, 0xFF0A0C0F, 0xFF14181E, 0xFF252B33,
+            0xFFF0F3F6, 0xFF919AA6, 0xFF5E6773,
+            0xFFD4DAE2, 0xFF1B2027, 0xFF0A0C0F,
             0xFF4DA678, 0xFFDCA048, 0xFFD95854
     );
 
-    public static final ThemeSpec NORDIC_SLATE = new ThemeSpec(
-            ID_NORDIC_SLATE, "Нордик · Сталь", "Холодный сланец и стальной синий", true,
-            0xFF10151B, 0xFF171E26, 0xFF1F2833, 0xFF2B3745,
-            0xFFEDF2F7, 0xFF8D9DAE, 0xFF5E6E7E,
-            0xFF5B9BD5, 0xFF162535, 0xFF0C1218,
-            0xFF4BA686, 0xFFD99B4E, 0xFFD96060
-    );
-
-    public static final ThemeSpec ESPRESSO_COPPER = new ThemeSpec(
-            ID_ESPRESSO_COPPER, "Эспрессо · Медь", "Тёплый матовый тёмный", true,
-            0xFF13100E, 0xFF1C1714, 0xFF251F1B, 0xFF352C26,
-            0xFFF3ECE4, 0xFFA6988C, 0xFF73675E,
-            0xFFD88450, 0xFF2A1C13, 0xFF13100E,
-            0xFF5CA374, 0xFFD89A4B, 0xFFD65A52
-    );
-
-    public static final ThemeSpec PAPER_AMBER = new ThemeSpec(
-            ID_PAPER_AMBER, "Студия · Бумага", "Тёплая дневная бумага", false,
-            0xFFF4F3EE, 0xFFFFFFFF, 0xFFEAE8E1, 0xFFD8D5CC,
-            0xFF141618, 0xFF5A6068, 0xFF8A9098,
-            0xFFC2761B, 0xFFF5E9D8, 0xFFFFFFFF,
-            0xFF2F855A, 0xFFC2761B, 0xFFC53030
-    );
-
-    public static final ThemeSpec EINK_MONO = new ThemeSpec(
-            ID_EINK_MONO, "Монохром · E-Ink", "Максимальная чёткость без шума", false,
-            0xFFF7F7F7, 0xFFFFFFFF, 0xFFEDEDED, 0xFFD0D3D6,
-            0xFF111315, 0xFF52565B, 0xFF7E848B,
-            0xFF1C1E21, 0xFFE6E8EA, 0xFFFFFFFF,
-            0xFF2B7A54, 0xFFB06D19, 0xFFB83232
-    );
-
-    public static final ThemeSpec MIDNIGHT_COBALT = new ThemeSpec(
-            ID_MIDNIGHT_COBALT, "Полночь · Кобальт", "Глубокий синий стиль ColorOS / HyperOS", true,
-            0xFF0C121D, 0xFF141D2D, 0xFF1C283E, 0xFF2A3B58,
-            0xFFEEF3FA, 0xFF91A4C0, 0xFF607492,
-            0xFF4F8FF0, 0xFF152745, 0xFFFFFFFF,
-            0xFF4BA686, 0xFFDF9B46, 0xFFDE5B5B
-    );
-
-    public static final ThemeSpec FOREST_OLIVE = new ThemeSpec(
-            ID_FOREST_OLIVE, "Лес · Шалфей", "Спокойная тёмная палитра Material You", true,
-            0xFF0F1411, 0xFF161E19, 0xFF1F2A23, 0xFF2C3B31,
-            0xFFEDF3EE, 0xFF93A598, 0xFF617467,
-            0xFF6FB583, 0xFF1A2D20, 0xFF0C120E,
-            0xFF6FB583, 0xFFD89D48, 0xFFD95C57
-    );
-
-    public static final ThemeSpec CRIMSON_CARBON = new ThemeSpec(
-            ID_CRIMSON_CARBON, "Карбон · Рубин", "Игровой тёмный карбон Game Turbo", true,
-            0xFF110E10, 0xFF1A1518, 0xFF241D21, 0xFF352B31,
-            0xFFF4EEF0, 0xFFA6969C, 0xFF74646A,
-            0xFFE05263, 0xFF2F151A, 0xFFFFFFFF,
-            0xFF53A97B, 0xFFE09A42, 0xFFE05263
-    );
-
-    public static final ThemeSpec SANDSTONE_DAY = new ThemeSpec(
-            ID_SANDSTONE_DAY, "Песчаник · День", "Светлый воздушный стиль ColorOS", false,
-            0xFFF2F4F8, 0xFFFFFFFF, 0xFFE7ECF3, 0xFFD2DBE6,
-            0xFF151C26, 0xFF536173, 0xFF8391A4,
-            0xFF2563EB, 0xFFE4EEFD, 0xFFFFFFFF,
-            0xFF2A855C, 0xFFC57B1C, 0xFFC93535
-    );
-
     private static final List<ThemeSpec> ALL = Collections.unmodifiableList(Arrays.asList(
-            OBSIDIAN_AMBER,
-            OLED_TITANIUM,
-            NORDIC_SLATE,
-            ESPRESSO_COPPER,
-            MIDNIGHT_COBALT,
-            FOREST_OLIVE,
-            CRIMSON_CARBON,
-            PAPER_AMBER,
-            SANDSTONE_DAY,
-            EINK_MONO
+            ARCH_DARK,
+            MINT_DARK,
+            GRUVBOX_DARK,
+            NORD_DARK,
+            CATPPUCCIN_MOCHA,
+            TTY_OLED
     ));
 
     public static List<ThemeSpec> allThemes() {
@@ -263,7 +209,7 @@ public final class ThemeCatalog {
                 }
             }
         }
-        return OBSIDIAN_AMBER;
+        return ARCH_DARK;
     }
 
     public static ThemeSpec nextAfter(String currentId) {
@@ -272,7 +218,7 @@ public final class ThemeCatalog {
                 return ALL.get((i + 1) % ALL.size());
             }
         }
-        return OBSIDIAN_AMBER;
+        return ARCH_DARK;
     }
 
     public static double contrastRatio(int argb1, int argb2) {

@@ -23,7 +23,6 @@ public final class AppPrefs {
     public static final String ISLAND_STYLE_CLASSIC_MATTE = "CLASSIC_MATTE";
     public static final String ISLAND_STYLE_ACCENT_RING = "ACCENT_RING";
     public static final String ISLAND_STYLE_MINIMAL_EDGE = "MINIMAL_EDGE";
-    public static final String ISLAND_STYLE_FROST_GLASS = "FROST_GLASS";
 
     public static final String ISLAND_ANIM_SPRING = "SPRING";
     public static final String ISLAND_ANIM_SMOOTH = "SMOOTH";
@@ -119,9 +118,7 @@ public final class AppPrefs {
         if (id != null && !id.isEmpty()) {
             return ThemeCatalog.byId(id).id;
         }
-        return prefs.getBoolean(KEY_DARK_THEME, true)
-                ? ThemeCatalog.ID_OBSIDIAN_AMBER
-                : ThemeCatalog.ID_PAPER_AMBER;
+        return ThemeCatalog.ID_ARCH_DARK;
     }
 
     public void setThemeId(String themeId) {
@@ -133,7 +130,7 @@ public final class AppPrefs {
     }
 
     public String getSurfaceStyle() {
-        return ThemeCatalog.SurfaceStyle.fromId(prefs.getString(KEY_SURFACE_STYLE, "INSTRUMENT")).name();
+        return ThemeCatalog.SurfaceStyle.fromId(prefs.getString(KEY_SURFACE_STYLE, "TUI")).name();
     }
 
     public void setSurfaceStyle(String style) {
@@ -141,7 +138,7 @@ public final class AppPrefs {
     }
 
     public String getFontPack() {
-        return ThemeCatalog.FontPack.fromId(prefs.getString(KEY_FONT_PACK, "INTER")).name();
+        return ThemeCatalog.FontPack.fromId(prefs.getString(KEY_FONT_PACK, "JETBRAINS_MONO")).name();
     }
 
     public void setFontPack(String fontPack) {
@@ -162,18 +159,6 @@ public final class AppPrefs {
 
     public void setActiveIslandTemplateId(String id) {
         prefs.edit().putString(KEY_ACTIVE_ISLAND_TEMPLATE, id != null ? id : "hyperos_focus").apply();
-    }
-
-    public void applyStyleTemplate(PresetCatalog.StyleTemplate tpl) {
-        if (tpl == null) return;
-        ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(tpl.themeId);
-        prefs.edit()
-                .putString(KEY_THEME_ID, spec.id)
-                .putBoolean(KEY_DARK_THEME, spec.isDark)
-                .putString(KEY_SURFACE_STYLE, tpl.surfaceStyle.name())
-                .putString(KEY_FONT_PACK, tpl.fontPack.name())
-                .putBoolean(KEY_DASHBOARD_GAUGE_MODE, tpl.gaugeMode)
-                .apply();
     }
 
     public void applyIslandTemplate(PresetCatalog.IslandTemplate tpl) {
@@ -201,14 +186,12 @@ public final class AppPrefs {
     }
 
     public void setDarkTheme(boolean dark) {
-        setThemeId(dark ? ThemeCatalog.ID_OBSIDIAN_AMBER : ThemeCatalog.ID_PAPER_AMBER);
+        setThemeId(dark ? ThemeCatalog.ID_ARCH_DARK : ThemeCatalog.ID_MINT_DARK);
     }
 
     public String getIslandVisualStyle() {
         String s = prefs.getString(KEY_ISLAND_VISUAL_STYLE, ISLAND_STYLE_CLASSIC_MATTE);
-        if (ISLAND_STYLE_ACCENT_RING.equals(s)
-                || ISLAND_STYLE_MINIMAL_EDGE.equals(s)
-                || ISLAND_STYLE_FROST_GLASS.equals(s)) {
+        if (ISLAND_STYLE_ACCENT_RING.equals(s) || ISLAND_STYLE_MINIMAL_EDGE.equals(s)) {
             return s;
         }
         return ISLAND_STYLE_CLASSIC_MATTE;
@@ -216,9 +199,7 @@ public final class AppPrefs {
 
     public void setIslandVisualStyle(String style) {
         String norm = ISLAND_STYLE_CLASSIC_MATTE;
-        if (ISLAND_STYLE_ACCENT_RING.equals(style)
-                || ISLAND_STYLE_MINIMAL_EDGE.equals(style)
-                || ISLAND_STYLE_FROST_GLASS.equals(style)) {
+        if (ISLAND_STYLE_ACCENT_RING.equals(style) || ISLAND_STYLE_MINIMAL_EDGE.equals(style)) {
             norm = style;
         }
         prefs.edit().putString(KEY_ISLAND_VISUAL_STYLE, norm).apply();

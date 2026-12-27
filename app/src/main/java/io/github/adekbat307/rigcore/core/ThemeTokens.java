@@ -17,7 +17,6 @@ import io.github.adekbat307.rigcore.R;
 public final class ThemeTokens {
 
     private static volatile Typeface cachedInter;
-    private static volatile Typeface cachedRubik;
     private static volatile Typeface cachedMono;
 
     private ThemeTokens() {
@@ -47,8 +46,8 @@ public final class ThemeTokens {
             this.themeId = spec.id;
             this.displayName = spec.displayName;
             this.isDark = spec.isDark;
-            this.style = style != null ? style : ThemeCatalog.SurfaceStyle.INSTRUMENT;
-            this.fontPack = fontPack != null ? fontPack : ThemeCatalog.FontPack.INTER;
+            this.style = style != null ? style : ThemeCatalog.SurfaceStyle.TUI;
+            this.fontPack = fontPack != null ? fontPack : ThemeCatalog.FontPack.JETBRAINS_MONO;
             this.bg = spec.bg;
             this.surface = spec.surface;
             this.surfaceElevated = spec.surfaceElevated;
@@ -65,11 +64,7 @@ public final class ThemeTokens {
         }
 
         public static Palette dark() {
-            return new Palette(ThemeCatalog.OBSIDIAN_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT, ThemeCatalog.FontPack.INTER);
-        }
-
-        public static Palette light() {
-            return new Palette(ThemeCatalog.PAPER_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT, ThemeCatalog.FontPack.INTER);
+            return new Palette(ThemeCatalog.ARCH_DARK, ThemeCatalog.SurfaceStyle.TUI, ThemeCatalog.FontPack.JETBRAINS_MONO);
         }
 
         public static Palette forPrefs(AppPrefs prefs) {
@@ -84,39 +79,25 @@ public final class ThemeTokens {
     }
 
     public static Typeface uiFont(Context ctx, Palette p, boolean bold) {
-        ThemeCatalog.FontPack fp = p != null ? p.fontPack : ThemeCatalog.FontPack.INTER;
-        Typeface base = loadFontPack(ctx, fp);
-        if (bold) {
-            return Typeface.create(base, Typeface.BOLD);
+        ThemeCatalog.FontPack fp = p != null ? p.fontPack : ThemeCatalog.FontPack.JETBRAINS_MONO;
+        Typeface base;
+        if (fp == ThemeCatalog.FontPack.SYSTEM) {
+            base = (p != null && p.style.monospaceUi) ? Typeface.MONOSPACE : Typeface.DEFAULT;
+        } else if (fp == ThemeCatalog.FontPack.JETBRAINS_MONO || (p != null && p.style.monospaceUi)) {
+            base = loadMono(ctx);
+        } else {
+            base = loadInter(ctx);
         }
-        return base;
+        return bold ? Typeface.create(base, Typeface.BOLD) : base;
     }
 
     public static Typeface monoFont(Context ctx, boolean bold) {
         Typeface base = loadMono(ctx);
-        if (bold) {
-            return Typeface.create(base, Typeface.BOLD);
-        }
-        return base;
+        return bold ? Typeface.create(base, Typeface.BOLD) : base;
     }
 
-    private static Typeface loadFontPack(Context ctx, ThemeCatalog.FontPack fp) {
-        if (ctx == null || fp == ThemeCatalog.FontPack.SYSTEM) {
-            return Typeface.DEFAULT;
-        }
-        if (fp == ThemeCatalog.FontPack.JETBRAINS_MONO) {
-            return loadMono(ctx);
-        }
-        if (fp == ThemeCatalog.FontPack.RUBIK) {
-            if (cachedRubik == null) {
-                try {
-                    cachedRubik = ctx.getResources().getFont(R.font.font_rubik);
-                } catch (Exception ignored) {
-                    cachedRubik = Typeface.DEFAULT;
-                }
-            }
-            return cachedRubik;
-        }
+    private static Typeface loadInter(Context ctx) {
+        if (ctx == null) return Typeface.DEFAULT;
         if (cachedInter == null) {
             try {
                 cachedInter = ctx.getResources().getFont(R.font.font_inter);
@@ -145,27 +126,6 @@ public final class ThemeTokens {
 
     public static float dpF(Context ctx, float dp) {
         return dp * ctx.getResources().getDisplayMetrics().density;
-    }
-
-    public static void applyGlassWindowBlur(Activity activity, boolean enabled, int radiusPx) {
-        if (activity == null) return;
-        Window window = activity.getWindow();
-        if (window == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                if (enabled) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-                    window.setBackgroundBlurRadius(Math.max(16, radiusPx));
-                    WindowManager.LayoutParams lp = window.getAttributes();
-                    lp.setBlurBehindRadius(Math.max(16, radiusPx));
-                    window.setAttributes(lp);
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-                    window.setBackgroundBlurRadius(0);
-                }
-            } catch (Exception ignored) {
-            }
-        }
     }
 
     @SuppressWarnings("deprecation")

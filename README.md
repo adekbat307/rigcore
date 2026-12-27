@@ -1,57 +1,41 @@
-# RigCore
+# RigCore (`0.1-beta`)
 
-Лёгкая нативная системная утилита для Android (MediaTek / HyperOS и устройства с Root / temp root) без рекламы, аналитики и сторонних SDK со встроенными открытыми шрифтами SIL OFL (`Inter`, `Rubik`, `JetBrains Mono`) и сборкой без Gradle (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`).
+Нативная системная Linux-утилита для Android (MediaTek / HyperOS и устройства с Root / temp root) в стиле **Arch Linux / Linux Mint / `btop`** — без рекламы, трекеров, сторонних SDK и лишней визуальной мишуры. Собирается напрямую инструментами Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`) без Gradle.
 
-> Native Android hardware control, live telemetry HUD, Game Space, SmartIsland (HyperIsland-aware), thermal & CPU throttling stress suite, and Minimal Launcher — zero external dependencies, licensed under **GPL-3.0**.
+> Native Linux-inspired Android hardware & telemetry suite (`btop` meters, thermal limit control, kernel tweaks, Game Space, SmartIsland, HUD, Minimal Launcher) — zero external dependencies, licensed under **GPL-3.0**.
 
-## Основные возможности
+## Возможности
 
-- **Обзор, режим «Стрелка» и живая телеметрия (`Dashboard`)**
-  - Два режима отображения: **«Плитки»** и аналоговый **«Режим Стрелка»** (тахометр в стиле Xiaomi Game Turbo с плавной интерполяцией стрелки CPU / GPU / FPS и встроенной телеметрией).
-  - Пакетное чтение метрик за один shell-вызов: FPS (ядерный `FPSGO`), температура батареи и CPU/SoC, мощность (Вт), ток (mA), частоты CPU/GPU, загрузка CPU/GPU и ОЗУ.
-  - Безопасный fallback через Android SDK без Root.
-  - **Шаблоны настройки телефона (1 тап):** `Автономность`, `Ежедневный баланс`, `Холодный гейминг`, `Турбо / Бенчмарк`, `Ночной / Эко`, `Холодная зарядка (Bypass)`.
-  - Переключение профиля CPU (`Эконом` / `Баланс` / `Максимум`), выбор частоты экрана (`30 / 60 / 90 / 120 Гц`) и очистка RAM в один тап с отчётом освобождённой памяти.
+- **Системный монитор (`Обзор`)**
+  - Два режима: **`btop / Шкалы`** (24-сегментные шкалы `CPU`, `GPU`, `MEM`, `BAT` + плитки `FPS` и `THERMAL`) и аналоговый **«Режим Стрелка»** (260° тахометр с плавной интерполяцией).
+  - **6 готовых профилей телефона (1 тап):** `Автономность`, `Ежедневный баланс`, `Холодный гейминг`, `Турбо / Бенчмарк`, `Ночной / Эко`, `Холодная зарядка (Bypass)`.
+  - Профили CPU, выбор частоты экрана (`30 / 60 / 90 / 120 Гц`), очистка кэша/RAM (`drop_caches`).
 - **Управление железом (`CPU | GPU | ZRAM | Термо | Ядро`)**
-  - **CPU:** покластерная настройка governor и `scaling_min/max` с разделением реальных границ чипа (`cpuinfo_*`) и автоматическим возвратом к стоку.
-  - **GPU:** поддержка MediaTek `gpufreqv2` + `GED` (динамический потолок или фиксированный OPP) и резервный backend `devfreq` (`min_freq` / `max_freq`).
-  - **ZRAM:** мгновенный `vm.swappiness` без `swapoff`, изменение размера и алгоритма сжатия с защитой от OOM.
-  - **Термо:** термоконтроль (`Сток` / `Игровой sconfig=10` / `Без лимитов sconfig=20` / `Стоп mi_thermald` + снятие термо-лимита яркости + автозащита при АКБ ≥ 47°C / CPU ≥ 96°C), список всех валидных датчиков `thermal_zone*`, ручная **обходная зарядка (`Bypass Charging` / `input_suspend`)** с защитой `≥ 20%` и **30-секундный многопоточный стресс-тест CPU** с расчётом процента троттлинга.
-  - **Ядро:** скорость анимаций Android (`0.0x / 0.5x / 0.75x / 1.0x`), I/O-планировщик (`none / mq-deadline / kyber / bfq / cpq`), `read_ahead_kb` (`128–1024 КБ`), `TCP Congestion` и `MediaTek FPSGO`.
-- **SmartIsland 2.3 — 6 шаблонов в 1 тап, пружинные анимации и поддержка HyperOS `DynamicIslandWindow`**
-  - Готовые шаблоны острова: `HyperOS Focus`, `iOS Classic`, `OriginOS Atomic`, `Material You`, `Геймерский Stealth`, `Максимум информации`.
-  - Три режима сосуществования с системным островом HyperOS: **Уступать** (отслеживание `DynamicIslandWindow` с debounce 450 мс), **Подавить** и **Всегда**.
-  - Физика морфинга (`Пружина` / `Плавная` / `Быстрая`), скруглённые обложки треков, 5-полосный эквалайзер, live-превью, быстрый термопрофиль в панели и тонкая настройка всех параметров.
-- **Оверлей HUD**
-  - Режимы `Компакт`, `Две строки`, `График` (sparkline), настраиваемые метрики (FPS, температуры, Вт, mA, частоты и % CPU/GPU, Гц, ОЗУ), размер шрифта `S/M/L`, интервал `500/1000/2000 мс`, сквозные касания и запоминание позиции отдельно для портрета и ландшафта.
-- **Game Space**
-  - Событийное определение игр (без тяжёлых фоновых циклов), индивидуальные профили CPU/GPU/Гц/HUD/DND/RAM/Bypass, автоматическая пауза `HyperCool` (`SIGSTOP`/`SIGCONT`) на время игровой сессии с восстановлением после сбоев и выдвижная игровая шторка.
-- **Minimal Launcher**
-  - Опциональный текстовый HOME-лаунчер (отключён по умолчанию): часы `S/M/L`, телеметрия, до 8 закреплённых приложений и мгновенный поиск.
-- **8 готовых шаблонов стиля, 10 цветовых палитр, 5 оболочек (включая Liquid Glass) и 4 шрифта (OFL)**
-  - Палитры (7 тёмных + 3 светлых): `Графит · Янтарь`, `OLED · Титан`, `Нордик · Сталь`, `Эспрессо · Медь`, `Полночь · Кобальт`, `Лес · Шалфей`, `Карбон · Рубин`, `Студия · Бумага`, `Песчаник · День`, `Монохром · E-Ink`.
-  - Оболочки: **Прибор (RigCore)**, **MIUI / HyperOS**, **Чистый Android (Material You)**, **ColorOS** и **Стекло · Liquid Glass** (аппаратное размытие Android 12+ `setBackgroundBlurRadius` / `setBlurBehindRadius`) + встроенные шрифты `Inter`, `Rubik`, `JetBrains Mono`.
-
-## Совместимость и безопасность temp root
-
-- Протестировано на **Redmi K70E (`MT6897`, Dimensity 8300-Ultra, HyperOS / Android 17, KernelSU temp root)**.
-- Изменения CPU, GPU, ZRAM, частоты экрана и `Bypass Charging` применяются **только в текущей сессии** и не пишутся в автозапуск, что безопасно для временного root.
-- Приложение не содержит рекламы, трекеров и сторонних SDK (`android.jar` only).
+  - **CPU:** покластерные governor и `scaling_min/max`, сброс к стоку.
+  - **GPU:** MediaTek `gpufreqv2` + `GED` (динамический потолок / фикс OPP) + fallback `devfreq`.
+  - **ZRAM:** `vm.swappiness`, размер и алгоритм сжатия с защитой от OOM.
+  - **Термо:** управление `mi_thermald` / `thermald` / `sconfig` (`Сток`, `Игровой`, `Без лимитов`, `Стоп демонов`), снятие лимита яркости, автозащита от перегрева (`≥47°C АКБ / ≥96°C CPU`), 30-секундный стресс-тест CPU, датчики `thermal_zone*` и ручной **Bypass Charging (`input_suspend`)**.
+  - **Ядро:** масштаб анимаций Android (`0.0x–1.0x`), I/O-планировщик (`none / mq-deadline / kyber / bfq / cpq`), `read_ahead_kb`, `TCP Congestion` и `MediaTek FPSGO`.
+- **SmartIsland и HyperIsland**
+  - 5 готовых шаблонов острова, сосуществование с Xiaomi `DynamicIslandWindow` (`Уступать` / `Подавить` / `Всегда`), сплит вокруг камеры, пружинные анимации морфинга, скруглённые обложки, 5-полосный эквалайзер, фильтр уведомлений, таймер/секундомер и быстрый термопрофиль.
+- **Оверлей HUD, Game Space и Minimal Launcher**
+  - Перетаскиваемый HUD (`Компакт` / `Две строки` / `График`), Game Space с паузой `HyperCool` и шторкой, опциональный текстовый HOME-лаунчер.
+- **Оформление Linux (6 тем + 2 компоновки)**
+  - Темы: **Arch Linux**, **Linux Mint-Y**, **Gruvbox Dark**, **Nord**, **Catppuccin Mocha**, **TTY / OLED**.
+  - Компоновки: **Arch / TUI** (`3dp` `1px`-рамки, `JetBrains Mono`) и **Mint / GTK** (`7dp`, `Inter` + `JetBrains Mono`).
 
 ## Сборка и тестирование
 
-Требования: **JDK 17+**, **Python 3**, **Android SDK Platform 35** (`android.jar`) и **Build-Tools** (`aapt2`, `d8`, `zipalign`, `apksigner`).
+Требования: **JDK 17+**, **Python 3**, **Android SDK Platform 35** и **Build-Tools**.
 
 ```bash
-# Запуск всех pure-JVM юнит- и аудит-тестов (58 тестов)
+# Юнит- и аудит-тесты (57 тестов)
 bash ./run-tests.sh
 
-# Сборка и подпись APK (результат в dist/RigCore-2.4.0.apk)
+# Сборка APK (dist/RigCore-0.1-beta.apk)
 ANDROID_SDK_ROOT=/path/to/android-sdk bash ./build.sh
 ```
 
 ## Лицензия
 
-Copyright (C) 2026 [adekbat307](https://github.com/adekbat307)
-
-Распространяется под лицензией **GNU General Public License v3.0 (GPL-3.0)** — подробности в файле [LICENSE](LICENSE).
+Copyright (C) 2026 [adekbat307](https://github.com/adekbat307) — **GNU General Public License v3.0 (GPL-3.0)** ([LICENSE](LICENSE)).

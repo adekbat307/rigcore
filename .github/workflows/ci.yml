@@ -32,5 +32,5 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RigCore-2.4.0-apk
-          path: dist/RigCore-2.4.0.apk
+          name: RigCore-0.1-beta-apk
+          path: dist/RigCore-0.1-beta.apk

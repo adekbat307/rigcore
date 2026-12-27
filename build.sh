@@ -35,7 +35,7 @@ CACHE_DIR="${RIGCORE_BUILD_CACHE:-$CACHE_BASE/rigcore-build}"
 KEYSTORE="${RIGCORE_KEYSTORE:-$CACHE_DIR/debug.keystore}"
 WORK_DIR="$CACHE_DIR/work"
 DIST_DIR="$PROJECT_DIR/dist"
-DIST_APK="$DIST_DIR/RigCore-2.4.0.apk"
+DIST_APK="$DIST_DIR/RigCore-0.1-beta.apk"
 
 if [ -z "${ANDROID_JAR:-}" ] || [ ! -f "$ANDROID_JAR" ]; then
     echo "ERROR: ANDROID_JAR not found. Set ANDROID_JAR or ANDROID_SDK_ROOT (android-35)." >&2
@@ -55,8 +55,8 @@ aapt2 link \
     --java "$WORK_DIR/gen" \
     --min-sdk-version 28 \
     --target-sdk-version 35 \
-    --version-code 240 \
-    --version-name "2.4.0" \
+    --version-code 250 \
+    --version-name "0.1-beta" \
     -o "$WORK_DIR/base.apk" \
     "$WORK_DIR/res.zip"
 
@@ -139,9 +139,9 @@ if [ "$APK_BYTES" -ge 5242880 ]; then
 fi
 
 if [ -n "${RIGCORE_EXPORT_DIR:-}" ] && [ -d "$RIGCORE_EXPORT_DIR" ]; then
-    cp -f "$DIST_APK" "$RIGCORE_EXPORT_DIR/RigCore-2.4.0.apk"
+    cp -f "$DIST_APK" "$RIGCORE_EXPORT_DIR/RigCore-0.1-beta.apk"
 elif [ -d "/storage/emulated/0/Documents" ]; then
-    cp -f "$DIST_APK" "/storage/emulated/0/Documents/RigCore-2.4.0.apk"
+    cp -f "$DIST_APK" "/storage/emulated/0/Documents/RigCore-0.1-beta.apk"
 fi
 
 ls -lh "$DIST_APK"

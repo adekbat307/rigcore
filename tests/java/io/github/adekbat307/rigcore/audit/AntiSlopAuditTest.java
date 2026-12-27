@@ -87,15 +87,14 @@ public final class AntiSlopAuditTest {
                 Files.readAllBytes(APP_MAIN.resolve("AndroidManifest.xml")), StandardCharsets.UTF_8
         );
         assertTrue(manifest.contains("package=\"io.github.adekbat307.rigcore\""));
-        assertTrue(manifest.contains("android:versionCode=\"240\""));
-        assertTrue(manifest.contains("android:versionName=\"2.4.0\""));
+        assertTrue(manifest.contains("android:versionCode=\"250\""));
+        assertTrue(manifest.contains("android:versionName=\"0.1-beta\""));
         assertTrue(manifest.contains("MinimalLauncherActivity"));
         assertTrue(manifest.contains("android:enabled=\"false\""));
-        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.allThemes().size() == 10);
-        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.SurfaceStyle.values().length == 5);
+        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.allThemes().size() == 6);
+        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.SurfaceStyle.values().length == 2);
         assertTrue(Files.exists(APP_MAIN.resolve("res/font/font_inter.ttf")));
         assertTrue(Files.exists(APP_MAIN.resolve("res/font/font_jetbrains_mono.ttf")));
-        assertTrue(Files.exists(APP_MAIN.resolve("res/font/font_rubik.ttf")));
 
         Path licensePath = PROJECT_ROOT.resolve("LICENSE");
         assertTrue(Files.exists(licensePath), "LICENSE file must exist");

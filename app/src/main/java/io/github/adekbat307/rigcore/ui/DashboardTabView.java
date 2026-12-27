@@ -1,7 +1,6 @@
 package io.github.adekbat307.rigcore.ui;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -46,13 +45,15 @@ public final class DashboardTabView {
     private final HostCallbacks callbacks;
 
     private final ScrollView rootScroll;
-    private LinearLayout tilesContainer;
+    private LinearLayout btopContainer;
     private LinearLayout gaugeCard;
     private PerformanceGaugeView gaugeView;
     private UiComponents.MetricTile fpsTile;
     private UiComponents.MetricTile tempTile;
-    private UiComponents.MetricTile cpuTile;
-    private UiComponents.MetricTile gpuRamTile;
+    private UiComponents.BarMeterRow cpuMeter;
+    private UiComponents.BarMeterRow gpuMeter;
+    private UiComponents.BarMeterRow ramMeter;
+    private UiComponents.BarMeterRow batMeter;
     private UiComponents.TelemetryGraphView graphView;
     private UiComponents.SegmentedBar profileBar;
     private UiComponents.SegmentedBar refreshBar;
@@ -93,8 +94,8 @@ public final class DashboardTabView {
         bindingSwitches = true;
         boolean rootOk = RootShell.getInstance().peekRootAvailable();
         rootStatusBanner.setText(rootOk
-                ? "Root активен (текущая сессия temp root) · Пакетная телеметрия"
-                : "Нет Root · Режим чтения Android SDK (активируйте temp root и нажмите «Перепроверить»)");
+                ? "kernel: root active (temp session) · sysfs/proc r/w"
+                : "kernel: user mode (no su) · read-only Android SDK");
 
         islandRow.toggle.setChecked(prefs.isIslandEnabled());
         String hyperLabel = AppPrefs.HYPER_MODE_AUTO_YIELD.equals(prefs.getIslandHyperMode())
@@ -116,32 +117,45 @@ public final class DashboardTabView {
     public void updateTelemetry(HardwareModels.TelemetrySnapshot snap) {
         if (snap == null) return;
         this.latestSnapshot = snap;
+
         fpsTile.valueView.setText(snap.fps.fps > 0 ? (snap.fps.fps + " FPS") : "— FPS");
         fpsTile.subView.setText(snap.fps.source + " · " + snap.refreshRateHz + " Hz");
 
         tempTile.valueView.setText(String.format(Locale.US, "%.1f°C", snap.battery.batteryTempC));
         tempTile.subView.setText(String.format(
                 Locale.US,
-                "CPU %.0f°C · %+.1f W · %d%%",
+                "SoC %.0f°C · %+.1f W",
                 snap.battery.cpuPeakTempC,
-                snap.battery.watts,
-                snap.battery.levelPct
+                snap.battery.watts
         ));
         tempTile.valueView.setTextColor(snap.battery.batteryTempC >= 45f
                 ? p.danger
                 : (snap.battery.batteryTempC >= 41f ? p.warn : p.textPrimary));
 
-        cpuTile.valueView.setText(snap.cpuLoadPct + "%");
-        cpuTile.subView.setText(snap.cpuPeakMhz > 0 ? ("Пик " + snap.cpuPeakMhz + " MHz") : "Ожидание Root");
-
-        gpuRamTile.valueView.setText(snap.gpuFreqMhz > 0 ? (snap.gpuFreqMhz + " MHz") : String.format(Locale.US, "%.1f ГБ", snap.ramAvailMb / 1024.0));
-        gpuRamTile.subView.setText(String.format(
-                Locale.US,
-                "GPU %d%% · ОЗУ %.1f/%.0f ГБ",
-                snap.gpuLoadPct,
-                snap.ramAvailMb / 1024.0,
-                snap.ramTotalMb / 1024.0
-        ));
+        cpuMeter.update(
+                snap.cpuLoadPct / 100f,
+                String.format(Locale.US, "%3d%% · %d MHz · %.0f°C", snap.cpuLoadPct, snap.cpuPeakMhz, snap.battery.cpuPeakTempC),
+                0
+        );
+        gpuMeter.update(
+                snap.gpuLoadPct / 100f,
+                String.format(Locale.US, "%3d%% · %d MHz", snap.gpuLoadPct, snap.gpuFreqMhz),
+                p.ok
+        );
+        long usedMb = Math.max(0L, snap.ramTotalMb - snap.ramAvailMb);
+        float ramFrac = snap.ramTotalMb > 0L ? ((float) usedMb / (float) snap.ramTotalMb) : 0f;
+        ramMeter.update(
+                ramFrac,
+                String.format(Locale.US, "%.1f / %.1f ГБ (своб. %.1f)", usedMb / 1024.0, snap.ramTotalMb / 1024.0, snap.ramAvailMb / 1024.0),
+                0
+        );
+        int batColor = snap.battery.levelPct <= 20 ? p.danger : (snap.battery.charging ? p.ok : p.accent);
+        batMeter.update(
+                snap.battery.levelPct / 100f,
+                String.format(Locale.US, "%d%% · %.1f°C · %+d mA · %+.1fW",
+                        snap.battery.levelPct, snap.battery.batteryTempC, snap.battery.currentMa, snap.battery.watts),
+                batColor
+        );
 
         if (gaugeView != null) {
             gaugeView.updateSnapshot(snap);
@@ -160,8 +174,8 @@ public final class DashboardTabView {
 
     private void applyDashboardViewMode() {
         boolean gauge = prefs.isDashboardGaugeMode();
-        if (tilesContainer != null) {
-            tilesContainer.setVisibility(gauge ? View.GONE : View.VISIBLE);
+        if (btopContainer != null) {
+            btopContainer.setVisibility(gauge ? View.GONE : View.VISIBLE);
         }
         if (gaugeCard != null) {
             gaugeCard.setVisibility(gauge ? View.VISIBLE : View.GONE);
@@ -171,24 +185,25 @@ public final class DashboardTabView {
     private void buildContent() {
         LinearLayout content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
-        int pad = ThemeTokens.dp(ctx, 16);
+        int pad = ThemeTokens.dp(ctx, 14);
         content.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 20));
 
-        // Root status strip + recheck button
+        // Root status strip
         LinearLayout rootRow = new LinearLayout(ctx);
         rootRow.setOrientation(LinearLayout.HORIZONTAL);
         rootRow.setGravity(Gravity.CENTER_VERTICAL);
-        rootRow.setPadding(ThemeTokens.dp(ctx, 12), ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 10));
-        rootRow.setBackground(UiComponents.makeStyledDrawable(ctx, p.surface, p.border, p.style.borderWidthDp, p.style.cardRadiusDp));
+        rootRow.setPadding(ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 8), ThemeTokens.dp(ctx, 8), ThemeTokens.dp(ctx, 8));
+        rootRow.setBackground(UiComponents.makeStyledDrawable(ctx, p.surface, p.border, 1, p.style.cardRadiusDp));
 
         rootStatusBanner = new TextView(ctx);
         rootStatusBanner.setTextColor(p.textSecondary);
-        rootStatusBanner.setTextSize(12f);
+        rootStatusBanner.setTextSize(11f);
+        rootStatusBanner.setTypeface(ThemeTokens.monoFont(ctx, false));
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         rLp.rightMargin = ThemeTokens.dp(ctx, 8);
         rootRow.addView(rootStatusBanner, rLp);
 
-        TextView recheckBtn = UiComponents.makeButton(ctx, p, "Перепроверить", false, v -> {
+        TextView recheckBtn = UiComponents.makeButton(ctx, p, "su check", false, v -> {
             executor.execute(() -> {
                 boolean ok = RootShell.getInstance().recheckRoot();
                 rootScroll.post(() -> {
@@ -201,12 +216,11 @@ public final class DashboardTabView {
         rootRow.addView(recheckBtn);
         content.addView(rootRow);
 
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Телеметрия в реальном времени"));
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Системный монитор"));
 
-        // Mode switcher: Tiles vs Xiaomi-style Needle Tachometer
         UiComponents.SegmentedBar viewModeBar = new UiComponents.SegmentedBar(
                 ctx, p,
-                new String[]{"Плитки", "Режим Стрелка"},
+                new String[]{"btop / Шкалы", "Стрелка"},
                 prefs.isDashboardGaugeMode() ? 1 : 0,
                 idx -> {
                     prefs.setDashboardGaugeMode(idx == 1);
@@ -215,43 +229,44 @@ public final class DashboardTabView {
         );
         LinearLayout.LayoutParams vmLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        vmLp.bottomMargin = ThemeTokens.dp(ctx, 10);
+        vmLp.bottomMargin = ThemeTokens.dp(ctx, 8);
         content.addView(viewModeBar.root, vmLp);
 
-        // Mode A: 2x2 Metric Grid
-        int gap = ThemeTokens.dp(ctx, 10);
-        tilesContainer = new LinearLayout(ctx);
-        tilesContainer.setOrientation(LinearLayout.VERTICAL);
+        // Mode A: Linux btop-style monitor (FPS + Temp tiles + 4 segmented block meters)
+        int gap = ThemeTokens.dp(ctx, 8);
+        btopContainer = new LinearLayout(ctx);
+        btopContainer.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout row1 = new LinearLayout(ctx);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        fpsTile = new UiComponents.MetricTile(ctx, p, "Частота кадров", "— FPS", "FPSGO · — Hz");
-        tempTile = new UiComponents.MetricTile(ctx, p, "Температура и питание", "—°C", "— W · —%");
+        LinearLayout topTiles = new LinearLayout(ctx);
+        topTiles.setOrientation(LinearLayout.HORIZONTAL);
+        fpsTile = new UiComponents.MetricTile(ctx, p, "FPS", "— FPS", "FPSGO · — Hz");
+        tempTile = new UiComponents.MetricTile(ctx, p, "THERMAL", "—°C", "SoC —°C · — W");
         LinearLayout.LayoutParams tileLeft = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tileLeft.rightMargin = gap;
-        row1.addView(fpsTile.root, tileLeft);
-        row1.addView(tempTile.root, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        tilesContainer.addView(row1);
+        topTiles.addView(fpsTile.root, tileLeft);
+        topTiles.addView(tempTile.root, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btopContainer.addView(topTiles);
 
-        LinearLayout row2 = new LinearLayout(ctx);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(
+        LinearLayout meterBox = UiComponents.makeSurfaceSection(ctx, p);
+        LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r2Lp.topMargin = gap;
-        cpuTile = new UiComponents.MetricTile(ctx, p, "Нагрузка CPU", "—%", "Пик — MHz");
-        gpuRamTile = new UiComponents.MetricTile(ctx, p, "GPU и память", "— MHz", "ОЗУ — ГБ");
-        LinearLayout.LayoutParams tileLeft2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tileLeft2.rightMargin = gap;
-        row2.addView(cpuTile.root, tileLeft2);
-        row2.addView(gpuRamTile.root, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        tilesContainer.addView(row2, r2Lp);
-        content.addView(tilesContainer);
+        mbLp.topMargin = gap;
+        cpuMeter = new UiComponents.BarMeterRow(ctx, p, "CPU", "—% · — MHz");
+        gpuMeter = new UiComponents.BarMeterRow(ctx, p, "GPU", "—% · — MHz");
+        ramMeter = new UiComponents.BarMeterRow(ctx, p, "MEM", "— / — ГБ");
+        batMeter = new UiComponents.BarMeterRow(ctx, p, "BAT", "—% · —°C");
+        meterBox.addView(cpuMeter.root);
+        meterBox.addView(gpuMeter.root);
+        meterBox.addView(ramMeter.root);
+        meterBox.addView(batMeter.root);
+        btopContainer.addView(meterBox, mbLp);
+        content.addView(btopContainer);
 
-        // Mode B: Xiaomi-style Analog Needle Gauge
+        // Mode B: Analog Needle Gauge
         gaugeCard = UiComponents.makeSurfaceSection(ctx, p);
         gaugeView = new PerformanceGaugeView(ctx, p);
         gaugeCard.addView(gaugeView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 290)));
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 286)));
         content.addView(gaugeCard);
 
         // Live Graph container
@@ -261,17 +276,17 @@ public final class DashboardTabView {
         gbLp.topMargin = gap;
         graphView = new UiComponents.TelemetryGraphView(ctx, p);
         graphBox.addView(graphView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 96)));
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 90)));
         content.addView(graphBox, gbLp);
 
-        // 1-Tap Phone Tuning Presets (Encore / PerfMTK / KTSR inspired)
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Шаблоны настройки телефона (1 тап)"));
+        // 1-Tap Phone Presets
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Профили устройства (1 тап)"));
         LinearLayout presetBox = UiComponents.makeSurfaceSection(ctx, p);
         phonePresetStatusView = new TextView(ctx);
         phonePresetStatusView.setTextColor(p.textSecondary);
-        phonePresetStatusView.setTextSize(11f);
+        phonePresetStatusView.setTextSize(10.5f);
         phonePresetStatusView.setTypeface(ThemeTokens.monoFont(ctx, false));
-        phonePresetStatusView.setText("Активный шаблон: " + PresetCatalog.phonePresetById(prefs.getActivePhonePresetId()).name);
+        phonePresetStatusView.setText("active: " + PresetCatalog.phonePresetById(prefs.getActivePhonePresetId()).name);
         phonePresetStatusView.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 8));
         presetBox.addView(phonePresetStatusView);
 
@@ -297,14 +312,15 @@ public final class DashboardTabView {
         });
         content.addView(profileBar.root);
 
-        // Display Refresh Rate + 1-tap RAM cleanup
+        // Display Refresh Rate + RAM cleanup
         content.addView(UiComponents.makeSectionTitle(ctx, p, "Экран и память"));
         LinearLayout quickBox = UiComponents.makeSurfaceSection(ctx, p);
 
         TextView hzTitle = new TextView(ctx);
         hzTitle.setText("Частота экрана (текущая сессия)");
         hzTitle.setTextColor(p.textSecondary);
-        hzTitle.setTextSize(12f);
+        hzTitle.setTextSize(11.5f);
+        hzTitle.setTypeface(ThemeTokens.uiFont(ctx, p, false));
         hzTitle.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 6));
         quickBox.addView(hzTitle);
 
@@ -332,25 +348,26 @@ public final class DashboardTabView {
         LinearLayout ramTextCol = new LinearLayout(ctx);
         ramTextCol.setOrientation(LinearLayout.VERTICAL);
         TextView ramTitle = new TextView(ctx);
-        ramTitle.setText("Очистка кэша и фоновой RAM");
+        ramTitle.setText("drop_caches + очистка RAM");
         ramTitle.setTextColor(p.textPrimary);
-        ramTitle.setTextSize(14f);
+        ramTitle.setTextSize(13f);
+        ramTitle.setTypeface(ThemeTokens.uiFont(ctx, p, false));
         ramTextCol.addView(ramTitle);
 
         ramCleanResultView = new TextView(ctx);
-        ramCleanResultView.setText("drop_caches + закрытие фоновых процессов");
+        ramCleanResultView.setText("sync && echo 3 > drop_caches");
         ramCleanResultView.setTextColor(p.textSecondary);
-        ramCleanResultView.setTextSize(11f);
-        ramCleanResultView.setTypeface(Typeface.MONOSPACE);
+        ramCleanResultView.setTextSize(10.5f);
+        ramCleanResultView.setTypeface(ThemeTokens.monoFont(ctx, false));
         ramTextCol.addView(ramCleanResultView);
 
         LinearLayout.LayoutParams ramTextLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         ramTextLp.rightMargin = ThemeTokens.dp(ctx, 8);
         ramRow.addView(ramTextCol, ramTextLp);
 
-        TextView cleanBtn = UiComponents.makeButton(ctx, p, "Очистить RAM", true, v -> {
+        TextView cleanBtn = UiComponents.makeButton(ctx, p, "Очистить", true, v -> {
             v.setEnabled(false);
-            ramCleanResultView.setText("Очистка...");
+            ramCleanResultView.setText("выполнение...");
             executor.execute(() -> {
                 ThermalStressEngine.RamCleanResult res = ThermalStressEngine.clearRam(RootShell.getInstance());
                 rootScroll.post(() -> {
@@ -366,7 +383,7 @@ public final class DashboardTabView {
         content.addView(quickBox);
 
         // Quick Module Switches
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Быстрые переключатели"));
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Демоны и модули"));
         LinearLayout modBox = UiComponents.makeSurfaceSection(ctx, p);
 
         islandRow = UiComponents.makeSwitchRow(ctx, p, "SmartIsland", "Уступать HyperIsland", prefs.isIslandEnabled());
@@ -432,15 +449,15 @@ public final class DashboardTabView {
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(ThemeTokens.dp(ctx, 50));
-            int hp = ThemeTokens.dp(ctx, 11);
-            int vp = ThemeTokens.dp(ctx, 8);
+            row.setMinimumHeight(ThemeTokens.dp(ctx, 48));
+            int hp = ThemeTokens.dp(ctx, 10);
+            int vp = ThemeTokens.dp(ctx, 7);
             row.setPadding(hp, vp, hp, vp);
             row.setBackground(UiComponents.makeStyledDrawable(
                     ctx,
                     active ? p.accentMuted : p.surfaceElevated,
                     active ? p.accent : p.border,
-                    active ? 1 : p.style.borderWidthDp,
+                    1,
                     p.style.controlRadiusDp
             ));
 
@@ -449,20 +466,20 @@ public final class DashboardTabView {
             TextView title = new TextView(ctx);
             title.setText(pp.name);
             title.setTextColor(p.textPrimary);
-            title.setTextSize(13f);
+            title.setTextSize(12.5f);
             title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
             col.addView(title);
 
             TextView sub = new TextView(ctx);
             sub.setText(pp.summary);
             sub.setTextColor(p.textSecondary);
-            sub.setTextSize(10.5f);
+            sub.setTextSize(10f);
             sub.setTypeface(ThemeTokens.monoFont(ctx, false));
             col.addView(sub);
             row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView badge = new TextView(ctx);
-            badge.setText(active ? "АКТИВЕН" : (pp.refreshRateHz + "Hz"));
+            badge.setText(active ? "[ON]" : (pp.refreshRateHz + "Hz"));
             badge.setTextColor(active ? p.accent : p.textMuted);
             badge.setTextSize(10f);
             badge.setTypeface(ThemeTokens.monoFont(ctx, true));
@@ -470,7 +487,7 @@ public final class DashboardTabView {
             row.addView(badge);
 
             row.setOnClickListener(v -> {
-                phonePresetStatusView.setText("Применение: " + pp.name + "...");
+                phonePresetStatusView.setText("applying: " + pp.name + "...");
                 HardwareModels.BatteryThermalStatus bat = latestSnapshot != null ? latestSnapshot.battery : null;
                 executor.execute(() -> {
                     SystemTweaksEngine.PresetApplyResult res = SystemTweaksEngine.applyPhonePreset(

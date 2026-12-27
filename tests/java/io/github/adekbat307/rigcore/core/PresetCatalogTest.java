@@ -14,35 +14,14 @@ public final class PresetCatalogTest {
     private PresetCatalogTest() {
     }
 
-    public static void testStyleTemplatesAreValidAndCoverAllFourOemShells() {
-        List<PresetCatalog.StyleTemplate> kits = PresetCatalog.allStyleTemplates();
-        assertTrue(kits.size() >= 6);
-        Set<String> ids = new HashSet<>();
-        Set<ThemeCatalog.SurfaceStyle> shells = new HashSet<>();
-        for (PresetCatalog.StyleTemplate kit : kits) {
-            assertTrue(ids.add(kit.id));
-            assertFalse(kit.name.isEmpty());
-            assertFalse(kit.description.isEmpty());
-            assertEquals(kit.themeId, ThemeCatalog.byId(kit.themeId).id);
-            assertNotNull(kit.surfaceStyle);
-            assertNotNull(kit.fontPack);
-            shells.add(kit.surfaceStyle);
-        }
-        assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.INSTRUMENT));
-        assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.MIUI));
-        assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.AOSP));
-        assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.COLOROS));
-        assertTrue(shells.contains(ThemeCatalog.SurfaceStyle.GLASS));
-        assertEquals("liquid_glass", PresetCatalog.styleTemplateById("liquid_glass").id);
-    }
-
-    public static void testIslandTemplatesHaveValidGeometryAndDistinctStyles() {
+    public static void testIslandTemplatesHaveValidGeometryAndNoGlassBloat() {
         List<PresetCatalog.IslandTemplate> presets = PresetCatalog.allIslandTemplates();
-        assertTrue(presets.size() >= 6);
+        assertEquals(5, presets.size());
         Set<String> ids = new HashSet<>();
         for (PresetCatalog.IslandTemplate p : presets) {
             assertTrue(ids.add(p.id));
             assertFalse(p.name.isEmpty());
+            assertFalse("FROST_GLASS".equals(p.visualStyle));
             assertTrue(p.widthDp >= 120 && p.widthDp <= 280);
             assertTrue(p.heightDp >= 24 && p.heightDp <= 52);
             assertTrue(p.cornerRadiusDp >= 8 && p.cornerRadiusDp <= 28);
@@ -52,8 +31,6 @@ public final class PresetCatalogTest {
             assertTrue(p.textSizeIdx >= 0 && p.textSizeIdx <= 2);
         }
         assertEquals("hyperos_focus", PresetCatalog.islandTemplateById("hyperos_focus").id);
-        assertEquals("frost_glass", PresetCatalog.islandTemplateById("frost_glass").id);
-        assertEquals("FROST_GLASS", PresetCatalog.islandTemplateById("frost_glass").visualStyle);
     }
 
     public static void testPhonePresetsCoverBatteryBalanceGamingTurboNightAndCharge() {

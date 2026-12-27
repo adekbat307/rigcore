@@ -96,8 +96,8 @@ public final class ModulesTabView {
             RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
             SmartIslandOverlayController ctrl = acc != null ? acc.getIslandController() : null;
             String diag = ctrl != null
-                    ? ("Статус острова: " + ctrl.getLiveDiagnosticStatus())
-                    : "Статус острова: служба спецвозможностей не подключена";
+                    ? ("island: " + ctrl.getLiveDiagnosticStatus())
+                    : "island: служба спецвозможностей не подключена";
             islandDiagBanner.setText(diag);
         }
         if (blockedAppsBtn != null) {
@@ -110,46 +110,34 @@ public final class ModulesTabView {
     private void buildContent() {
         LinearLayout content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
-        int pad = ThemeTokens.dp(ctx, 16);
+        int pad = ThemeTokens.dp(ctx, 14);
         content.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 24));
 
-        // 1. Ready-to-use 1-Tap Style Templates (Shell + Theme + Font + Gauge)
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Готовые шаблоны стиля (1 тап)"));
-        LinearLayout kitBox = UiComponents.makeSurfaceSection(ctx, p);
-        List<PresetCatalog.StyleTemplate> kits = PresetCatalog.allStyleTemplates();
-        for (int i = 0; i < kits.size(); i++) {
-            PresetCatalog.StyleTemplate kit = kits.get(i);
-            kitBox.addView(buildStyleTemplateRow(kit));
-            if (i < kits.size() - 1) {
-                View sp = new View(ctx);
-                kitBox.addView(sp, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 6)));
-            }
-        }
-        content.addView(kitBox);
-
-        // 2. OEM Interface Style + Font Pack + 10 Color Palettes
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Оболочка и встроенные шрифты (OFL)"));
+        // 1. Linux Appearance (Arch / Mint TUI/GTK + Fonts + 6 Linux Themes)
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Оформление Linux"));
         LinearLayout styleBox = UiComponents.makeSurfaceSection(ctx, p);
+
+        addSmallLabel(styleBox, "Компоновка (TUI / GTK)");
         ThemeCatalog.SurfaceStyle curStyle = ThemeCatalog.SurfaceStyle.fromId(prefs.getSurfaceStyle());
         ThemeCatalog.SurfaceStyle[] allStyles = ThemeCatalog.SurfaceStyle.values();
-        for (int i = 0; i < allStyles.length; i++) {
-            ThemeCatalog.SurfaceStyle st = allStyles[i];
-            styleBox.addView(buildSurfaceStyleRow(st, st == curStyle));
-            if (i < allStyles.length - 1) {
-                View sp = new View(ctx);
-                styleBox.addView(sp, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 6)));
+        UiComponents.SegmentedBar layoutBar = new UiComponents.SegmentedBar(
+                ctx, p, new String[]{"Arch / TUI", "Mint / GTK"}, curStyle.ordinal(), idx -> {
+            String target = allStyles[idx].name();
+            if (!target.equals(prefs.getSurfaceStyle())) {
+                prefs.setSurfaceStyle(target);
+                prefs.setFontPack(allStyles[idx].monospaceUi ? "JETBRAINS_MONO" : "INTER");
+                reloadIsland();
+                CoreForegroundService.syncService(ctx);
+                if (themeCallback != null) themeCallback.onThemeChanged();
             }
-        }
+        });
+        styleBox.addView(layoutBar.root);
 
-        styleBox.addView(UiComponents.makeHairlineDivider(ctx, p));
-        addSmallLabel(styleBox, "Шрифт интерфейса (встроенные OFL с кириллицей)");
+        addSmallLabel(styleBox, "Шрифт");
         ThemeCatalog.FontPack curFont = ThemeCatalog.FontPack.fromId(prefs.getFontPack());
         ThemeCatalog.FontPack[] allFonts = ThemeCatalog.FontPack.values();
-        String[] fontLabels = {"Inter", "Rubik", "Mono", "Систем."};
         UiComponents.SegmentedBar fontBar = new UiComponents.SegmentedBar(
-                ctx, p, fontLabels, curFont.ordinal(), idx -> {
+                ctx, p, new String[]{"JetBrains Mono", "Inter", "Системный"}, curFont.ordinal(), idx -> {
             String target = allFonts[idx].name();
             if (!target.equals(prefs.getFontPack())) {
                 prefs.setFontPack(target);
@@ -157,33 +145,31 @@ public final class ModulesTabView {
             }
         });
         styleBox.addView(fontBar.root);
-        content.addView(styleBox);
 
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Цветовые темы (10 палитр)"));
-        LinearLayout themeBox = UiComponents.makeSurfaceSection(ctx, p);
+        styleBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+        addSmallLabel(styleBox, "Палитра (6 тем Linux)");
+
         String activeThemeId = prefs.getThemeId();
         List<ThemeCatalog.ThemeSpec> themes = ThemeCatalog.allThemes();
         for (int i = 0; i < themes.size(); i++) {
             ThemeCatalog.ThemeSpec spec = themes.get(i);
-            boolean active = spec.id.equals(activeThemeId);
-            themeBox.addView(buildThemeRow(spec, active));
+            styleBox.addView(buildThemeRow(spec, spec.id.equals(activeThemeId)));
             if (i < themes.size() - 1) {
                 View spacer = new View(ctx);
-                themeBox.addView(spacer, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 6)));
+                styleBox.addView(spacer, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 5)));
             }
         }
-        content.addView(themeBox);
+        content.addView(styleBox);
 
-        // 3. SmartIsland 2.3 / HyperIsland section + 6 1-Tap Island Templates
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "SmartIsland 2.3 — Шаблоны и настройка"));
+        // 2. SmartIsland section
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "SmartIsland и HyperIsland"));
         LinearLayout islandBox = UiComponents.makeSurfaceSection(ctx, p);
 
-        // Live in-app pill preview
         LinearLayout previewWrap = new LinearLayout(ctx);
         previewWrap.setOrientation(LinearLayout.VERTICAL);
         previewWrap.setGravity(Gravity.CENTER);
-        previewWrap.setPadding(0, ThemeTokens.dp(ctx, 4), 0, ThemeTokens.dp(ctx, 12));
+        previewWrap.setPadding(0, ThemeTokens.dp(ctx, 4), 0, ThemeTokens.dp(ctx, 10));
 
         islandPreviewPill = new LinearLayout(ctx);
         islandPreviewPill.setOrientation(LinearLayout.HORIZONTAL);
@@ -191,9 +177,9 @@ public final class ModulesTabView {
         islandPreviewPill.setPadding(ThemeTokens.dp(ctx, 14), ThemeTokens.dp(ctx, 7), ThemeTokens.dp(ctx, 14), ThemeTokens.dp(ctx, 7));
 
         islandPreviewLeft = new TextView(ctx);
-        islandPreviewLeft.setText("RigCore");
+        islandPreviewLeft.setText("rigcore");
         islandPreviewLeft.setTextColor(0xFFECEFF2);
-        islandPreviewLeft.setTypeface(Typeface.DEFAULT_BOLD);
+        islandPreviewLeft.setTypeface(ThemeTokens.monoFont(ctx, true));
         islandPreviewPill.addView(islandPreviewLeft);
 
         View cameraDot = new View(ctx);
@@ -206,14 +192,14 @@ public final class ModulesTabView {
         islandPreviewRight = new TextView(ctx);
         islandPreviewRight.setText("120 FPS");
         islandPreviewRight.setTextColor(p.accent);
-        islandPreviewRight.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        islandPreviewRight.setTypeface(ThemeTokens.monoFont(ctx, true));
         islandPreviewPill.addView(islandPreviewRight);
 
         previewWrap.addView(islandPreviewPill, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         islandBox.addView(previewWrap);
 
-        islandDiagBanner = UiComponents.makeNoticeBanner(ctx, p, "Статус острова: ожидание...", false);
+        islandDiagBanner = UiComponents.makeNoticeBanner(ctx, p, "island: ожидание...", false);
         islandBox.addView(islandDiagBanner);
 
         UiComponents.SwitchRow islandSw = UiComponents.makeSwitchRow(
@@ -233,7 +219,7 @@ public final class ModulesTabView {
         });
         islandBox.addView(islandSw.root);
 
-        TextView testBtn = UiComponents.makeButton(ctx, p, "Тест острова (анимация и вырез)", true, v -> {
+        TextView testBtn = UiComponents.makeButton(ctx, p, "Тест острова", true, v -> {
             RigCoreAccessibilityService acc = RigCoreAccessibilityService.getInstance();
             SmartIslandOverlayController ctrl = acc != null ? acc.getIslandController() : null;
             if (ctrl == null || !prefs.isIslandEnabled()) {
@@ -249,8 +235,7 @@ public final class ModulesTabView {
         islandBox.addView(testBtn, testLp);
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
-
-        addSmallLabel(islandBox, "Готовые шаблоны SmartIsland (1 тап)");
+        addSmallLabel(islandBox, "Шаблоны SmartIsland (1 тап)");
         List<PresetCatalog.IslandTemplate> islandTemplates = PresetCatalog.allIslandTemplates();
         String activeIslId = prefs.getActiveIslandTemplateId();
         for (int i = 0; i < islandTemplates.size(); i++) {
@@ -265,7 +250,7 @@ public final class ModulesTabView {
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
-        addSmallLabel(islandBox, "Режим с островом Xiaomi HyperOS (DynamicIslandWindow)");
+        addSmallLabel(islandBox, "Режим с Xiaomi HyperOS (DynamicIslandWindow)");
         int hyperIdx = AppPrefs.HYPER_MODE_SUPPRESS_HYPER.equals(prefs.getIslandHyperMode()) ? 1
                 : (AppPrefs.HYPER_MODE_ALWAYS_ON.equals(prefs.getIslandHyperMode()) ? 2 : 0);
         UiComponents.SegmentedBar hyperBar = new UiComponents.SegmentedBar(
@@ -274,29 +259,24 @@ public final class ModulesTabView {
                     : (idx == 2 ? AppPrefs.HYPER_MODE_ALWAYS_ON : AppPrefs.HYPER_MODE_AUTO_YIELD);
             prefs.setIslandHyperMode(mode);
             reloadIsland();
-            if (idx == 1) {
-                Toast.makeText(ctx, "Подавление системного флага через Root. Если прошивка игнорирует — выберите «Уступать».", Toast.LENGTH_LONG).show();
-            }
         });
         islandBox.addView(hyperBar.root);
 
-        addSmallLabel(islandBox, "Стиль пилюли SmartIsland");
+        addSmallLabel(islandBox, "Стиль пилюли");
         String curVis = prefs.getIslandVisualStyle();
         int visIdx = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(curVis) ? 1
-                : (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(curVis) ? 2
-                : (AppPrefs.ISLAND_STYLE_FROST_GLASS.equals(curVis) ? 3 : 0));
+                : (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(curVis) ? 2 : 0);
         UiComponents.SegmentedBar visBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"Матовый", "Акцент", "OLED", "Стекло"}, visIdx, idx -> {
+                ctx, p, new String[]{"Матовый", "Акцент", "OLED"}, visIdx, idx -> {
             String style = idx == 1 ? AppPrefs.ISLAND_STYLE_ACCENT_RING
-                    : (idx == 2 ? AppPrefs.ISLAND_STYLE_MINIMAL_EDGE
-                    : (idx == 3 ? AppPrefs.ISLAND_STYLE_FROST_GLASS : AppPrefs.ISLAND_STYLE_CLASSIC_MATTE));
+                    : (idx == 2 ? AppPrefs.ISLAND_STYLE_MINIMAL_EDGE : AppPrefs.ISLAND_STYLE_CLASSIC_MATTE);
             prefs.setIslandVisualStyle(style);
             updateIslandPreview();
             reloadIsland();
         });
         islandBox.addView(visBar.root);
 
-        addSmallLabel(islandBox, "Физика анимации (морфинг и появление)");
+        addSmallLabel(islandBox, "Анимация морфинга");
         String curAnim = prefs.getIslandAnimStyle();
         int animIdx = AppPrefs.ISLAND_ANIM_SMOOTH.equals(curAnim) ? 1
                 : (AppPrefs.ISLAND_ANIM_SNAPPY.equals(curAnim) ? 2 : 0);
@@ -309,7 +289,7 @@ public final class ModulesTabView {
         });
         islandBox.addView(animBar.root);
 
-        addSmallLabel(islandBox, "Размер текста на острове");
+        addSmallLabel(islandBox, "Размер шрифта и толщина рамки");
         UiComponents.SegmentedBar textSizeBar = new UiComponents.SegmentedBar(
                 ctx, p, new String[]{"S", "M", "L"}, prefs.getIslandTextSizeIdx(), idx -> {
             prefs.setIslandTextSizeIdx(idx);
@@ -318,14 +298,17 @@ public final class ModulesTabView {
         });
         islandBox.addView(textSizeBar.root);
 
-        addSmallLabel(islandBox, "Толщина обводки пилюли");
+        LinearLayout strokeSpacer = new LinearLayout(ctx);
+        strokeSpacer.setPadding(0, ThemeTokens.dp(ctx, 6), 0, 0);
         UiComponents.SegmentedBar strokeBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"Нет", "1 dp", "2 dp"}, prefs.getIslandBorderStrokeDp(), idx -> {
+                ctx, p, new String[]{"Рамка 0", "1 dp", "2 dp"}, prefs.getIslandBorderStrokeDp(), idx -> {
             prefs.setIslandBorderStrokeDp(idx);
             updateIslandPreview();
             reloadIsland();
         });
-        islandBox.addView(strokeBar.root);
+        strokeSpacer.addView(strokeBar.root, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        islandBox.addView(strokeSpacer);
 
         addSmallLabel(islandBox, "Автоскрытие уведомлений");
         int[] hideVals = {3, 5, 8, 12};
@@ -338,8 +321,8 @@ public final class ModulesTabView {
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
-        addIslandToggle(islandBox, "Сплит вокруг камеры (левое + правое крыло)", prefs.isIslandSplitCutout(), prefs::setIslandSplitCutout);
-        addIslandToggle(islandBox, "Медиа-плеер, обложка и 5-полосный эквалайзер", prefs.isIslandMediaEnabled(), prefs::setIslandMediaEnabled);
+        addIslandToggle(islandBox, "Сплит вокруг камеры", prefs.isIslandSplitCutout(), prefs::setIslandSplitCutout);
+        addIslandToggle(islandBox, "Медиа-плеер, обложка и эквалайзер", prefs.isIslandMediaEnabled(), prefs::setIslandMediaEnabled);
         addIslandToggle(islandBox, "Уведомления (с дедупликацией HyperOS)", prefs.isIslandNotifEnabled(), prefs::setIslandNotifEnabled);
         addIslandToggle(islandBox, "Таймер и секундомер", prefs.isIslandTimerEnabled(), prefs::setIslandTimerEnabled);
         addIslandToggle(islandBox, "Зарядка (Вт) и Bluetooth", prefs.isIslandChargingEnabled(), prefs::setIslandChargingEnabled);
@@ -354,7 +337,7 @@ public final class ModulesTabView {
         islandBox.addView(blockedAppsBtn, blkLp);
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
-        addSmallLabel(islandBox, "Быстрый таймер / секундомер на острове");
+        addSmallLabel(islandBox, "Быстрый таймер / секундомер");
 
         LinearLayout timerRow = new LinearLayout(ctx);
         timerRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -395,7 +378,7 @@ public final class ModulesTabView {
         content.addView(islandBox);
 
         // 3. HUD Overlay section
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Оверлей FPS и температуры (HUD)"));
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Оверлей HUD (FPS и датчики)"));
         LinearLayout hudBox = UiComponents.makeSurfaceSection(ctx, p);
 
         int styleIdx = AppPrefs.HUD_STYLE_TWO_LINE.equals(prefs.getHudStyle()) ? 1
@@ -439,7 +422,7 @@ public final class ModulesTabView {
         addHudToggle(hudBox, "Загрузка GPU (%)", prefs.isHudMetricGpuLoad(), prefs::setHudMetricGpuLoad);
         addHudToggle(hudBox, "Частота экрана (Hz)", prefs.isHudMetricRefreshHz(), prefs::setHudMetricRefreshHz);
         addHudToggle(hudBox, "Свободная ОЗУ (ГБ)", prefs.isHudMetricRam(), prefs::setHudMetricRam);
-        addHudToggle(hudBox, "Сквозные касания (не мешает в играх)", prefs.isHudPassthrough(), prefs::setHudPassthrough);
+        addHudToggle(hudBox, "Сквозные касания", prefs.isHudPassthrough(), prefs::setHudPassthrough);
 
         addSliderRow(hudBox, "Непрозрачность (%)", 40, 100, prefs.getHudAlphaPct(), v -> {
             prefs.setHudAlphaPct(v);
@@ -465,7 +448,7 @@ public final class ModulesTabView {
         LinearLayout lnBox = UiComponents.makeSurfaceSection(ctx, p);
         boolean launcherOn = MinimalLauncherActivity.isLauncherEnabled(ctx);
         UiComponents.SwitchRow lnSw = UiComponents.makeSwitchRow(
-                ctx, p, "Активировать компонент HOME", "Отключён по умолчанию, пока не включите здесь", launcherOn);
+                ctx, p, "Активировать компонент HOME", "Отключён по умолчанию", launcherOn);
         launcherStatusView = lnSw.subtitleView;
         lnSw.toggle.setOnCheckedChangeListener((b, checked) -> {
             MinimalLauncherActivity.setLauncherEnabled(ctx, checked);
@@ -485,7 +468,7 @@ public final class ModulesTabView {
 
         addSmallLabel(lnBox, "Размер часов");
         UiComponents.SegmentedBar clkBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"Компакт (S)", "Стандарт (M)", "Крупно (L)"},
+                ctx, p, new String[]{"S", "M", "L"},
                 prefs.getLauncherClockSizeIdx(),
                 prefs::setLauncherClockSizeIdx
         );
@@ -507,7 +490,7 @@ public final class ModulesTabView {
         content.addView(lnBox);
 
         // 5. Permissions & About
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Разрешения и о приложении"));
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Разрешения и система"));
         LinearLayout sysBox = UiComponents.makeSurfaceSection(ctx, p);
 
         permListBox = new LinearLayout(ctx);
@@ -529,9 +512,9 @@ public final class ModulesTabView {
         sysBox.addView(grantRootBtn, gLp);
 
         TextView about = new TextView(ctx);
-        about.setText("RigCore 2.4.0 · io.github.adekbat307.rigcore · GPL-3.0 · Без рекламы и SDK");
+        about.setText("RigCore 0.1-beta · io.github.adekbat307.rigcore · GPL-3.0");
         about.setTextColor(p.textMuted);
-        about.setTextSize(11f);
+        about.setTextSize(10.5f);
         about.setTypeface(ThemeTokens.monoFont(ctx, false));
         about.setPadding(0, ThemeTokens.dp(ctx, 12), 0, 0);
         sysBox.addView(about);
@@ -544,25 +527,13 @@ public final class ModulesTabView {
     private void updateIslandPreview() {
         if (islandPreviewPill == null) return;
         String vis = prefs.getIslandVisualStyle();
-        if (AppPrefs.ISLAND_STYLE_FROST_GLASS.equals(vis)) {
-            int topA = Math.round(Math.min(100, prefs.getIslandBgAlphaPct()) * 205f / 100f);
-            int botA = Math.round(Math.min(100, prefs.getIslandBgAlphaPct()) * 230f / 100f);
-            android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{(topA << 24) | 0x1A222E, (botA << 24) | 0x0B0E14}
-            );
-            gd.setStroke(Math.max(1, ThemeTokens.dp(ctx, Math.max(1, prefs.getIslandBorderStrokeDp()))), 0x55FFFFFF);
-            gd.setCornerRadius(ThemeTokens.dpF(ctx, prefs.getIslandCornerRadiusDp()));
-            islandPreviewPill.setBackground(gd);
-        } else {
-            int alpha = Math.round(prefs.getIslandBgAlphaPct() * 255f / 100f);
-            int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0x000000 : 0x0A0B0D;
-            int fill = (alpha << 24) | baseRgb;
-            int strokeDp = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0 : prefs.getIslandBorderStrokeDp();
-            int borderColor = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(vis) ? p.accent : 0xFF262B33;
-            islandPreviewPill.setBackground(UiComponents.makeStyledDrawable(
-                    ctx, fill, borderColor, strokeDp, prefs.getIslandCornerRadiusDp()));
-        }
+        int alpha = Math.round(prefs.getIslandBgAlphaPct() * 255f / 100f);
+        int baseRgb = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0x000000 : 0x0A0B0D;
+        int fill = (alpha << 24) | baseRgb;
+        int strokeDp = AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(vis) ? 0 : prefs.getIslandBorderStrokeDp();
+        int borderColor = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(vis) ? p.accent : 0xFF262B33;
+        islandPreviewPill.setBackground(UiComponents.makeStyledDrawable(
+                ctx, fill, borderColor, strokeDp, prefs.getIslandCornerRadiusDp()));
 
         int idx = prefs.getIslandTextSizeIdx();
         float mainSp = idx == 0 ? 11f : (idx == 2 ? 14f : 12.5f);
@@ -571,76 +542,11 @@ public final class ModulesTabView {
         islandPreviewRight.setTextSize(badgeSp);
     }
 
-    private View buildStyleTemplateRow(PresetCatalog.StyleTemplate kit) {
-        ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(kit.themeId);
-        boolean active = spec.id.equals(prefs.getThemeId())
-                && kit.surfaceStyle.name().equals(prefs.getSurfaceStyle())
-                && kit.fontPack.name().equals(prefs.getFontPack());
-
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(ThemeTokens.dp(ctx, 52));
-        int hp = ThemeTokens.dp(ctx, 10);
-        int vp = ThemeTokens.dp(ctx, 8);
-        row.setPadding(hp, vp, hp, vp);
-        row.setBackground(UiComponents.makeStyledDrawable(
-                ctx,
-                active ? p.accentMuted : p.surfaceElevated,
-                active ? p.accent : p.border,
-                active ? 1 : p.style.borderWidthDp,
-                p.style.controlRadiusDp
-        ));
-
-        LinearLayout swatches = new LinearLayout(ctx);
-        swatches.setOrientation(LinearLayout.HORIZONTAL);
-        swatches.setGravity(Gravity.CENTER_VERTICAL);
-        addSwatch(swatches, spec.bg, spec.border);
-        addSwatch(swatches, spec.accent, spec.border);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        swLp.rightMargin = ThemeTokens.dp(ctx, 10);
-        row.addView(swatches, swLp);
-
-        LinearLayout col = new LinearLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
-        TextView title = new TextView(ctx);
-        title.setText(kit.name);
-        title.setTextColor(p.textPrimary);
-        title.setTextSize(13.5f);
-        title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
-        col.addView(title);
-
-        TextView sub = new TextView(ctx);
-        sub.setText(kit.description);
-        sub.setTextColor(p.textSecondary);
-        sub.setTextSize(11f);
-        sub.setTypeface(ThemeTokens.uiFont(ctx, p, false));
-        col.addView(sub);
-        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView badge = new TextView(ctx);
-        badge.setText(active ? "АКТИВЕН" : "1 ТАП");
-        badge.setTextColor(active ? p.accent : p.textMuted);
-        badge.setTextSize(10f);
-        badge.setTypeface(ThemeTokens.monoFont(ctx, true));
-        row.addView(badge);
-
-        row.setOnClickListener(v -> {
-            prefs.applyStyleTemplate(kit);
-            reloadIsland();
-            CoreForegroundService.syncService(ctx);
-            Toast.makeText(ctx, "Шаблон стиля: " + kit.name, Toast.LENGTH_SHORT).show();
-            if (themeCallback != null) themeCallback.onThemeChanged();
-        });
-        return row;
-    }
-
     private View buildIslandTemplateRow(PresetCatalog.IslandTemplate tpl, boolean active) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(ThemeTokens.dp(ctx, 48));
+        row.setMinimumHeight(ThemeTokens.dp(ctx, 46));
         int hp = ThemeTokens.dp(ctx, 10);
         int vp = ThemeTokens.dp(ctx, 7);
         row.setPadding(hp, vp, hp, vp);
@@ -648,7 +554,7 @@ public final class ModulesTabView {
                 ctx,
                 active ? p.accentMuted : p.surfaceElevated,
                 active ? p.accent : p.border,
-                active ? 1 : p.style.borderWidthDp,
+                1,
                 p.style.controlRadiusDp
         ));
 
@@ -657,20 +563,20 @@ public final class ModulesTabView {
         TextView title = new TextView(ctx);
         title.setText(tpl.name);
         title.setTextColor(p.textPrimary);
-        title.setTextSize(13f);
+        title.setTextSize(12.5f);
         title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
         col.addView(title);
 
         TextView sub = new TextView(ctx);
         sub.setText(tpl.description);
         sub.setTextColor(p.textSecondary);
-        sub.setTextSize(10.5f);
-        sub.setTypeface(ThemeTokens.uiFont(ctx, p, false));
+        sub.setTextSize(10f);
+        sub.setTypeface(ThemeTokens.monoFont(ctx, false));
         col.addView(sub);
         row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView badge = new TextView(ctx);
-        badge.setText(active ? "АКТИВЕН" : (tpl.widthDp + "dp"));
+        badge.setText(active ? "[ON]" : (tpl.widthDp + "dp"));
         badge.setTextColor(active ? p.accent : p.textMuted);
         badge.setTextSize(10f);
         badge.setTypeface(ThemeTokens.monoFont(ctx, true));
@@ -686,69 +592,19 @@ public final class ModulesTabView {
         return row;
     }
 
-    private View buildSurfaceStyleRow(ThemeCatalog.SurfaceStyle st, boolean active) {
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(ThemeTokens.dp(ctx, 50));
-        int hp = ThemeTokens.dp(ctx, 12);
-        int vp = ThemeTokens.dp(ctx, 8);
-        row.setPadding(hp, vp, hp, vp);
-        row.setBackground(UiComponents.makeStyledDrawable(
-                ctx,
-                active ? p.accentMuted : p.surfaceElevated,
-                active ? p.accent : p.border,
-                active ? 1 : p.style.borderWidthDp,
-                p.style.controlRadiusDp
-        ));
-
-        LinearLayout col = new LinearLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
-        TextView title = new TextView(ctx);
-        title.setText(st.displayName);
-        title.setTextColor(p.textPrimary);
-        title.setTextSize(13.5f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
-        TextView sub = new TextView(ctx);
-        sub.setText(st.subtitle);
-        sub.setTextColor(p.textSecondary);
-        sub.setTextSize(11f);
-        col.addView(sub);
-        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView badge = new TextView(ctx);
-        badge.setText(active ? "АКТИВЕН" : Math.round(st.cardRadiusDp) + "dp");
-        badge.setTextColor(active ? p.accent : p.textMuted);
-        badge.setTextSize(10f);
-        badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        row.addView(badge);
-
-        row.setOnClickListener(v -> {
-            if (!st.name().equals(prefs.getSurfaceStyle())) {
-                prefs.setSurfaceStyle(st.name());
-                reloadIsland();
-                CoreForegroundService.syncService(ctx);
-                if (themeCallback != null) themeCallback.onThemeChanged();
-            }
-        });
-        return row;
-    }
-
     private View buildThemeRow(ThemeCatalog.ThemeSpec spec, boolean active) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(ThemeTokens.dp(ctx, 50));
+        row.setMinimumHeight(ThemeTokens.dp(ctx, 46));
         int hp = ThemeTokens.dp(ctx, 10);
-        int vp = ThemeTokens.dp(ctx, 8);
+        int vp = ThemeTokens.dp(ctx, 7);
         row.setPadding(hp, vp, hp, vp);
         row.setBackground(UiComponents.makeStyledDrawable(
                 ctx,
                 active ? p.accentMuted : p.surfaceElevated,
                 active ? p.accent : p.border,
-                active ? 1 : p.style.borderWidthDp,
+                1,
                 p.style.controlRadiusDp
         ));
 
@@ -768,22 +624,23 @@ public final class ModulesTabView {
         TextView title = new TextView(ctx);
         title.setText(spec.displayName);
         title.setTextColor(p.textPrimary);
-        title.setTextSize(13f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(12.5f);
+        title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
         col.addView(title);
 
         TextView sub = new TextView(ctx);
         sub.setText(spec.subtitle);
         sub.setTextColor(p.textSecondary);
-        sub.setTextSize(11f);
+        sub.setTextSize(10f);
+        sub.setTypeface(ThemeTokens.monoFont(ctx, false));
         col.addView(sub);
         row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView badge = new TextView(ctx);
-        badge.setText(active ? "АКТИВНА" : (spec.isDark ? "ТЁМН" : "СВЕТ"));
-        badge.setTextColor(active ? p.accent : p.textMuted);
-        badge.setTextSize(10f);
-        badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        badge.setText(active ? "[*]" : "");
+        badge.setTextColor(p.accent);
+        badge.setTextSize(11f);
+        badge.setTypeface(ThemeTokens.monoFont(ctx, true));
         row.addView(badge);
 
         row.setOnClickListener(v -> {
@@ -799,8 +656,8 @@ public final class ModulesTabView {
 
     private void addSwatch(LinearLayout container, int fillColor, int borderColor) {
         View dot = new View(ctx);
-        int sz = ThemeTokens.dp(ctx, 14);
-        dot.setBackground(UiComponents.makeBorderedDrawable(ctx, fillColor, borderColor, 4f));
+        int sz = ThemeTokens.dp(ctx, 13);
+        dot.setBackground(UiComponents.makeBorderedDrawable(ctx, fillColor, borderColor, 2f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
         lp.rightMargin = ThemeTokens.dp(ctx, 3);
         container.addView(dot, lp);
@@ -810,8 +667,9 @@ public final class ModulesTabView {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(p.textSecondary);
-        tv.setTextSize(12f);
-        tv.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 5));
+        tv.setTextSize(11.5f);
+        tv.setTypeface(ThemeTokens.uiFont(ctx, p, false));
+        tv.setPadding(0, ThemeTokens.dp(ctx, 8), 0, ThemeTokens.dp(ctx, 5));
         parent.addView(tv);
     }
 
@@ -894,8 +752,8 @@ public final class ModulesTabView {
         TextView lbl = new TextView(ctx);
         lbl.setText(title + ": " + current);
         lbl.setTextColor(p.textSecondary);
-        lbl.setTextSize(12f);
-        lbl.setTypeface(Typeface.MONOSPACE);
+        lbl.setTextSize(11.5f);
+        lbl.setTypeface(ThemeTokens.monoFont(ctx, false));
         lbl.setPadding(0, ThemeTokens.dp(ctx, 8), 0, ThemeTokens.dp(ctx, 2));
         parent.addView(lbl);
 
@@ -923,14 +781,15 @@ public final class ModulesTabView {
         TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setTextColor(p.textPrimary);
-        tv.setTextSize(13f);
+        tv.setTextSize(12.5f);
+        tv.setTypeface(ThemeTokens.uiFont(ctx, p, false));
         row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView status = new TextView(ctx);
-        status.setText(granted ? "OK" : "НЕТ");
+        status.setText(granted ? "[OK]" : "[NO]");
         status.setTextColor(granted ? p.ok : p.warn);
-        status.setTextSize(12f);
-        status.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        status.setTextSize(11.5f);
+        status.setTypeface(ThemeTokens.monoFont(ctx, true));
         row.addView(status);
 
         if (openAction != null) {

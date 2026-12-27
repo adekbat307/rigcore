@@ -1,7 +1,7 @@
 package io.github.adekbat307.rigcore.ui;
 
 import android.app.Activity;
-import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -26,6 +26,7 @@ import io.github.adekbat307.rigcore.hardware.TelemetryReader;
 import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 
 import java.io.File;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -39,9 +40,9 @@ public final class MainActivity extends Activity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private FrameLayout contentHost;
+    private TextView promptTitle;
     private TextView rootPill;
     private LinearLayout[] navItems;
-    private FrameLayout[] navIconPills;
     private ImageView[] navIcons;
     private TextView[] navLabels;
     private View[] navAccentBars;
@@ -99,16 +100,10 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         prefs = new AppPrefs(this);
         palette = ThemeTokens.Palette.forPrefs(prefs);
-        if (palette.style.isGlass) {
-            setTheme(palette.isDark ? R.style.Theme_RigCore_Glass : R.style.Theme_RigCore_Glass_Light);
-        } else {
-            setTheme(palette.isDark ? R.style.Theme_RigCore : R.style.Theme_RigCore_Light);
-        }
+        setTheme(R.style.Theme_RigCore);
         super.onCreate(savedInstanceState);
-        ThemeTokens.applyGlassWindowBlur(this, palette.style.isGlass, 72);
         telemetryReader = new TelemetryReader(this, RootShell.getInstance());
 
-        // Async root probe + crash-safe recovery of any orphaned HyperCool paused PIDs
         executor.execute(() -> {
             boolean rootOk = RootShell.getInstance().recheckRoot();
             new HyperCoolBridge(
@@ -131,14 +126,14 @@ public final class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        if (palette.style.isGlass) {
-            int veilAlpha = palette.isDark ? 0x8C : 0x9E;
-            root.setBackgroundColor((veilAlpha << 24) | (palette.bg & 0x00FFFFFF));
-        } else {
-            root.setBackgroundColor(palette.bg);
-        }
+        root.setBackgroundColor(palette.bg);
 
         root.addView(buildTopBar());
+
+        View topDivider = new View(this);
+        topDivider.setBackgroundColor(palette.border);
+        root.addView(topDivider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(this, 1))));
 
         contentHost = new FrameLayout(this);
         root.addView(contentHost, new LinearLayout.LayoutParams(
@@ -146,24 +141,10 @@ public final class MainActivity extends Activity {
 
         View navDivider = new View(this);
         navDivider.setBackgroundColor(palette.border);
-        if (palette.style != ThemeCatalog.SurfaceStyle.MIUI && !palette.style.isGlass) {
-            root.addView(navDivider, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(this, 1))));
-        }
+        root.addView(navDivider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(this, 1))));
 
-        View bottomBar = buildBottomNavBar();
-        if (palette.style.isGlass) {
-            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            int m = ThemeTokens.dp(this, 12);
-            bLp.leftMargin = m;
-            bLp.rightMargin = m;
-            bLp.bottomMargin = ThemeTokens.dp(this, 8);
-            bLp.topMargin = ThemeTokens.dp(this, 4);
-            root.addView(bottomBar, bLp);
-        } else {
-            root.addView(bottomBar);
-        }
+        root.addView(buildBottomNavBar());
 
         dashboardTab = new DashboardTabView(this, prefs, palette, executor, new DashboardTabView.HostCallbacks() {
             @Override
@@ -234,39 +215,41 @@ public final class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        int hp = ThemeTokens.dp(this, 16);
-        int vp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 14 : 12);
+        bar.setBackgroundColor(palette.surface);
+        int hp = ThemeTokens.dp(this, 14);
+        int vp = ThemeTokens.dp(this, 10);
         bar.setPadding(hp, vp, hp, vp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView title = new TextView(this);
-        title.setText(palette.style.uppercaseHeaders ? "RIGCORE" : "RigCore");
-        title.setTextColor(palette.textPrimary);
-        title.setTextSize(palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 20f : 17f);
-        title.setTypeface(ThemeTokens.uiFont(this, palette, true));
-        title.setLetterSpacing(palette.style.uppercaseHeaders ? 0.08f : 0.01f);
-        titleCol.addView(title);
 
-        TextView ver = new TextView(this);
-        ver.setText("2.4 · " + palette.style.displayName + " · " + palette.displayName);
-        ver.setTextColor(palette.textMuted);
-        ver.setTextSize(10f);
-        ver.setTypeface(ThemeTokens.monoFont(this, false));
-        titleCol.addView(ver);
+        promptTitle = new TextView(this);
+        promptTitle.setText(palette.style.monospaceUi ? "rigcore@linux ~" : "RigCore");
+        promptTitle.setTextColor(palette.textPrimary);
+        promptTitle.setTextSize(15.5f);
+        promptTitle.setTypeface(ThemeTokens.monoFont(this, true));
+        titleCol.addView(promptTitle);
+
+        String host = Build.HARDWARE != null ? Build.HARDWARE.toLowerCase(Locale.US) : "android";
+        TextView meta = new TextView(this);
+        meta.setText(host + " · " + palette.displayName + " · 0.1-beta");
+        meta.setTextColor(palette.textMuted);
+        meta.setTextSize(10f);
+        meta.setTypeface(ThemeTokens.monoFont(this, false));
+        titleCol.addView(meta);
 
         bar.addView(titleCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         rootPill = new TextView(this);
-        rootPill.setText("ROOT ?");
-        rootPill.setTextSize(11f);
-        rootPill.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        rootPill.setText("uid=?");
+        rootPill.setTextSize(10.5f);
+        rootPill.setTypeface(ThemeTokens.monoFont(this, true));
         rootPill.setTextColor(palette.textSecondary);
-        int rpH = ThemeTokens.dp(this, 10);
-        int rpV = ThemeTokens.dp(this, 5);
+        int rpH = ThemeTokens.dp(this, 9);
+        int rpV = ThemeTokens.dp(this, 4);
         rootPill.setPadding(rpH, rpV, rpH, rpV);
         rootPill.setBackground(UiComponents.makeStyledDrawable(
-                this, palette.surface, palette.border, palette.style.borderWidthDp, palette.style.controlRadiusDp));
+                this, palette.bg, palette.border, 1, palette.style.controlRadiusDp));
         bar.addView(rootPill);
 
         ImageView themeBtn = new ImageView(this);
@@ -297,20 +280,12 @@ public final class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        if (palette.style.isGlass) {
-            nav.setBackground(UiComponents.makeGlassDrawable(this, palette, 24f, true));
-        } else {
-            nav.setBackgroundColor(palette.surface);
-        }
-        int vp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 6 : 4);
-        int hp = ThemeTokens.dp(this, palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 8 : 4);
-        nav.setPadding(hp, vp, hp, vp);
-        nav.setMinimumHeight(ThemeTokens.dp(this, 64));
+        nav.setBackgroundColor(palette.surface);
+        nav.setMinimumHeight(ThemeTokens.dp(this, 60));
 
         String[] titles = {"Обзор", "Железо", "Игры", "Модули"};
         int[] icons = {R.drawable.ic_dashboard, R.drawable.ic_cpu, R.drawable.ic_gamepad, R.drawable.ic_modules};
         navItems = new LinearLayout[4];
-        navIconPills = new FrameLayout[4];
         navIcons = new ImageView[4];
         navLabels = new TextView[4];
         navAccentBars = new View[4];
@@ -321,38 +296,25 @@ public final class MainActivity extends Activity {
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
             tab.setMinimumHeight(ThemeTokens.dp(this, 56));
-            tab.setPadding(ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 5), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 5));
+            tab.setPadding(ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 6));
 
-            // Optional top accent bar for ColorOS / Instrument styles
             View accentBar = new View(this);
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                    ThemeTokens.dp(this, 22), ThemeTokens.dp(this, 2));
+                    ThemeTokens.dp(this, 26), ThemeTokens.dp(this, 2));
             barLp.gravity = Gravity.CENTER_HORIZONTAL;
-            barLp.bottomMargin = ThemeTokens.dp(this, 4);
-            accentBar.setLayoutParams(barLp);
-            accentBar.setVisibility(
-                    (palette.style == ThemeCatalog.SurfaceStyle.COLOROS || palette.style == ThemeCatalog.SurfaceStyle.INSTRUMENT)
-                            ? View.VISIBLE : View.GONE
-            );
-            tab.addView(accentBar);
-
-            // Centered pill container around icon (used prominently in Material You / AOSP)
-            FrameLayout iconPill = new FrameLayout(this);
-            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
-                    ThemeTokens.dp(this, 52), ThemeTokens.dp(this, 28));
-            pillLp.gravity = Gravity.CENTER_HORIZONTAL;
+            barLp.bottomMargin = ThemeTokens.dp(this, 5);
+            tab.addView(accentBar, barLp);
 
             ImageView iv = new ImageView(this);
             iv.setImageResource(icons[i]);
-            FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(
-                    ThemeTokens.dp(this, 21), ThemeTokens.dp(this, 21), Gravity.CENTER);
-            iconPill.addView(iv, ivLp);
-            tab.addView(iconPill, pillLp);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(
+                    ThemeTokens.dp(this, 20), ThemeTokens.dp(this, 20));
+            ivLp.gravity = Gravity.CENTER_HORIZONTAL;
+            tab.addView(iv, ivLp);
 
-            // Pixel-centered label directly under icon (explicit WRAP_CONTENT + CENTER_HORIZONTAL!)
             TextView lbl = new TextView(this);
             lbl.setText(titles[i]);
-            lbl.setTextSize(11f);
+            lbl.setTextSize(10.5f);
             lbl.setGravity(Gravity.CENTER);
             lbl.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             lbl.setSingleLine(true);
@@ -364,7 +326,6 @@ public final class MainActivity extends Activity {
 
             tab.setOnClickListener(v -> selectTab(idx));
             navItems[i] = tab;
-            navIconPills[i] = iconPill;
             navIcons[i] = iv;
             navLabels[i] = lbl;
             navAccentBars[i] = accentBar;
@@ -386,33 +347,7 @@ public final class MainActivity extends Activity {
             navIcons[i].setColorFilter(color);
             navLabels[i].setTextColor(color);
             navLabels[i].setTypeface(ThemeTokens.uiFont(this, palette, active));
-
-            if (palette.style.isGlass) {
-                int pillFill = (0x55 << 24) | (palette.accent & 0x00FFFFFF);
-                navIconPills[i].setBackground(active
-                        ? UiComponents.makeStyledDrawable(this, pillFill, 0x55FFFFFF, 1, 14f)
-                        : null);
-                navItems[i].setBackground(null);
-            } else if (palette.style.navPillIndicator) {
-                // Material You (AOSP) pill behind icon
-                navIconPills[i].setBackground(active
-                        ? UiComponents.makeStyledDrawable(this, palette.accentMuted, palette.accent, 0, 14f)
-                        : null);
-                navItems[i].setBackground(null);
-            } else if (palette.style == ThemeCatalog.SurfaceStyle.MIUI) {
-                // HyperOS / MIUI soft capsule tab highlight
-                navIconPills[i].setBackground(null);
-                navItems[i].setBackground(active
-                        ? UiComponents.makeStyledDrawable(this, palette.accentMuted, palette.accent, 0, 14f)
-                        : null);
-            } else {
-                // ColorOS / Instrument top accent bar
-                navIconPills[i].setBackground(null);
-                navItems[i].setBackground(null);
-                navAccentBars[i].setBackground(active
-                        ? UiComponents.makeStyledDrawable(this, palette.accent, palette.accent, 0, 2f)
-                        : null);
-            }
+            navAccentBars[i].setBackgroundColor(active ? palette.accent : 0x00000000);
         }
 
         if (currentTab == 0) {
@@ -428,14 +363,17 @@ public final class MainActivity extends Activity {
 
     private void updateRootPill(boolean rootOk) {
         if (rootPill == null) return;
-        rootPill.setText(rootOk ? "ROOT ON" : "NO ROOT");
+        rootPill.setText(rootOk ? "uid=0(root)" : "uid=user");
         rootPill.setTextColor(rootOk ? palette.ok : palette.warn);
         rootPill.setBackground(UiComponents.makeStyledDrawable(
                 this,
-                rootOk ? palette.surface : palette.accentMuted,
+                rootOk ? palette.bg : palette.accentMuted,
                 rootOk ? palette.ok : palette.warn,
                 1,
                 palette.style.controlRadiusDp
         ));
+        if (promptTitle != null && palette.style.monospaceUi) {
+            promptTitle.setText(rootOk ? "root@rigcore ~ #" : "user@rigcore ~ $");
+        }
     }
 }
