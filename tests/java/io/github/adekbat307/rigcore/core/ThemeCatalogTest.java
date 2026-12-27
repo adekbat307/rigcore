@@ -19,9 +19,9 @@ public final class ThemeCatalogTest {
     private ThemeCatalogTest() {
     }
 
-    public static void testAllSixCuratedThemesHaveUniqueIdsValidContrastAndZeroSlop() {
+    public static void testAllTenCuratedThemesHaveUniqueIdsValidContrastAndZeroSlop() {
         List<ThemeCatalog.ThemeSpec> all = ThemeCatalog.allThemes();
-        assertEquals(6, all.size());
+        assertEquals(10, all.size());
 
         Set<String> ids = new HashSet<>();
         int darkCount = 0;
@@ -41,8 +41,8 @@ public final class ThemeCatalogTest {
             assertTrue(ThemeCatalog.contrastRatio(t.textPrimary, t.bg) >= 9.0);
             assertTrue(ThemeCatalog.contrastRatio(t.textPrimary, t.surface) >= 8.0);
         }
-        assertEquals(4, darkCount);
-        assertEquals(2, lightCount);
+        assertEquals(7, darkCount);
+        assertEquals(3, lightCount);
 
         assertEquals(ThemeCatalog.ID_OBSIDIAN_AMBER, ThemeCatalog.byId("unknown_id").id);
         assertEquals(ThemeCatalog.ID_OLED_TITANIUM, ThemeCatalog.byId(ThemeCatalog.ID_OLED_TITANIUM).id);

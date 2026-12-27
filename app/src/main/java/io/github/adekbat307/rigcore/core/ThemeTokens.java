@@ -3,6 +3,7 @@ package io.github.adekbat307.rigcore.core;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.view.DisplayCutout;
 import android.view.View;
@@ -11,7 +12,13 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
+import io.github.adekbat307.rigcore.R;
+
 public final class ThemeTokens {
+
+    private static volatile Typeface cachedInter;
+    private static volatile Typeface cachedRubik;
+    private static volatile Typeface cachedMono;
 
     private ThemeTokens() {
     }
@@ -21,6 +28,7 @@ public final class ThemeTokens {
         public final String displayName;
         public final boolean isDark;
         public final ThemeCatalog.SurfaceStyle style;
+        public final ThemeCatalog.FontPack fontPack;
         public final int bg;
         public final int surface;
         public final int surfaceElevated;
@@ -35,11 +43,12 @@ public final class ThemeTokens {
         public final int warn;
         public final int danger;
 
-        private Palette(ThemeCatalog.ThemeSpec spec, ThemeCatalog.SurfaceStyle style) {
+        private Palette(ThemeCatalog.ThemeSpec spec, ThemeCatalog.SurfaceStyle style, ThemeCatalog.FontPack fontPack) {
             this.themeId = spec.id;
             this.displayName = spec.displayName;
             this.isDark = spec.isDark;
             this.style = style != null ? style : ThemeCatalog.SurfaceStyle.INSTRUMENT;
+            this.fontPack = fontPack != null ? fontPack : ThemeCatalog.FontPack.INTER;
             this.bg = spec.bg;
             this.surface = spec.surface;
             this.surfaceElevated = spec.surfaceElevated;
@@ -56,11 +65,11 @@ public final class ThemeTokens {
         }
 
         public static Palette dark() {
-            return new Palette(ThemeCatalog.OBSIDIAN_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT);
+            return new Palette(ThemeCatalog.OBSIDIAN_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT, ThemeCatalog.FontPack.INTER);
         }
 
         public static Palette light() {
-            return new Palette(ThemeCatalog.PAPER_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT);
+            return new Palette(ThemeCatalog.PAPER_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT, ThemeCatalog.FontPack.INTER);
         }
 
         public static Palette forPrefs(AppPrefs prefs) {
@@ -69,8 +78,65 @@ public final class ThemeTokens {
             }
             ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(prefs.getThemeId());
             ThemeCatalog.SurfaceStyle st = ThemeCatalog.SurfaceStyle.fromId(prefs.getSurfaceStyle());
-            return new Palette(spec, st);
+            ThemeCatalog.FontPack fp = ThemeCatalog.FontPack.fromId(prefs.getFontPack());
+            return new Palette(spec, st, fp);
         }
+    }
+
+    public static Typeface uiFont(Context ctx, Palette p, boolean bold) {
+        ThemeCatalog.FontPack fp = p != null ? p.fontPack : ThemeCatalog.FontPack.INTER;
+        Typeface base = loadFontPack(ctx, fp);
+        if (bold) {
+            return Typeface.create(base, Typeface.BOLD);
+        }
+        return base;
+    }
+
+    public static Typeface monoFont(Context ctx, boolean bold) {
+        Typeface base = loadMono(ctx);
+        if (bold) {
+            return Typeface.create(base, Typeface.BOLD);
+        }
+        return base;
+    }
+
+    private static Typeface loadFontPack(Context ctx, ThemeCatalog.FontPack fp) {
+        if (ctx == null || fp == ThemeCatalog.FontPack.SYSTEM) {
+            return Typeface.DEFAULT;
+        }
+        if (fp == ThemeCatalog.FontPack.JETBRAINS_MONO) {
+            return loadMono(ctx);
+        }
+        if (fp == ThemeCatalog.FontPack.RUBIK) {
+            if (cachedRubik == null) {
+                try {
+                    cachedRubik = ctx.getResources().getFont(R.font.font_rubik);
+                } catch (Exception ignored) {
+                    cachedRubik = Typeface.DEFAULT;
+                }
+            }
+            return cachedRubik;
+        }
+        if (cachedInter == null) {
+            try {
+                cachedInter = ctx.getResources().getFont(R.font.font_inter);
+            } catch (Exception ignored) {
+                cachedInter = Typeface.DEFAULT;
+            }
+        }
+        return cachedInter;
+    }
+
+    private static Typeface loadMono(Context ctx) {
+        if (ctx == null) return Typeface.MONOSPACE;
+        if (cachedMono == null) {
+            try {
+                cachedMono = ctx.getResources().getFont(R.font.font_jetbrains_mono);
+            } catch (Exception ignored) {
+                cachedMono = Typeface.MONOSPACE;
+            }
+        }
+        return cachedMono;
     }
 
     public static int dp(Context ctx, int dp) {

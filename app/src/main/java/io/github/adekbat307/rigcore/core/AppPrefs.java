@@ -31,6 +31,9 @@ public final class AppPrefs {
     private static final String KEY_DARK_THEME = "ui_dark_theme";
     private static final String KEY_THEME_ID = "ui_theme_id";
     private static final String KEY_SURFACE_STYLE = "ui_surface_style";
+    private static final String KEY_FONT_PACK = "ui_font_pack";
+    private static final String KEY_ACTIVE_PHONE_PRESET = "phone_active_preset_id";
+    private static final String KEY_ACTIVE_ISLAND_TEMPLATE = "island_active_template_id";
     private static final String KEY_DASHBOARD_GAUGE_MODE = "ui_dashboard_gauge_mode";
     private static final String KEY_THERMAL_SAFETY_GUARD = "thermal_safety_guard";
     private static final String KEY_ISLAND_VISUAL_STYLE = "island_visual_style";
@@ -134,6 +137,62 @@ public final class AppPrefs {
 
     public void setSurfaceStyle(String style) {
         prefs.edit().putString(KEY_SURFACE_STYLE, ThemeCatalog.SurfaceStyle.fromId(style).name()).apply();
+    }
+
+    public String getFontPack() {
+        return ThemeCatalog.FontPack.fromId(prefs.getString(KEY_FONT_PACK, "INTER")).name();
+    }
+
+    public void setFontPack(String fontPack) {
+        prefs.edit().putString(KEY_FONT_PACK, ThemeCatalog.FontPack.fromId(fontPack).name()).apply();
+    }
+
+    public String getActivePhonePresetId() {
+        return prefs.getString(KEY_ACTIVE_PHONE_PRESET, "daily_balance");
+    }
+
+    public void setActivePhonePresetId(String id) {
+        prefs.edit().putString(KEY_ACTIVE_PHONE_PRESET, id != null ? id : "daily_balance").apply();
+    }
+
+    public String getActiveIslandTemplateId() {
+        return prefs.getString(KEY_ACTIVE_ISLAND_TEMPLATE, "hyperos_focus");
+    }
+
+    public void setActiveIslandTemplateId(String id) {
+        prefs.edit().putString(KEY_ACTIVE_ISLAND_TEMPLATE, id != null ? id : "hyperos_focus").apply();
+    }
+
+    public void applyStyleTemplate(PresetCatalog.StyleTemplate tpl) {
+        if (tpl == null) return;
+        ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(tpl.themeId);
+        prefs.edit()
+                .putString(KEY_THEME_ID, spec.id)
+                .putBoolean(KEY_DARK_THEME, spec.isDark)
+                .putString(KEY_SURFACE_STYLE, tpl.surfaceStyle.name())
+                .putString(KEY_FONT_PACK, tpl.fontPack.name())
+                .putBoolean(KEY_DASHBOARD_GAUGE_MODE, tpl.gaugeMode)
+                .apply();
+    }
+
+    public void applyIslandTemplate(PresetCatalog.IslandTemplate tpl) {
+        if (tpl == null) return;
+        prefs.edit()
+                .putString(KEY_ACTIVE_ISLAND_TEMPLATE, tpl.id)
+                .putString(KEY_ISLAND_VISUAL_STYLE, tpl.visualStyle)
+                .putString(KEY_ISLAND_ANIM_STYLE, tpl.animStyle)
+                .putString(KEY_ISLAND_HYPER_MODE, tpl.hyperMode)
+                .putBoolean(KEY_ISLAND_SPLIT_CUTOUT, tpl.splitCutout)
+                .putInt(KEY_ISLAND_WIDTH_DP, clamp(tpl.widthDp, 88, 280))
+                .putInt(KEY_ISLAND_HEIGHT_DP, clamp(tpl.heightDp, 24, 56))
+                .putInt(KEY_ISLAND_CORNER_RADIUS_DP, clamp(tpl.cornerRadiusDp, 8, 28))
+                .putInt(KEY_ISLAND_BG_ALPHA_PCT, clamp(tpl.bgAlphaPct, 75, 100))
+                .putInt(KEY_ISLAND_BORDER_STROKE_DP, clamp(tpl.borderStrokeDp, 0, 2))
+                .putInt(KEY_ISLAND_TEXT_SIZE_IDX, clamp(tpl.textSizeIdx, 0, 2))
+                .putInt(KEY_ISLAND_NOTIF_AUTOHIDE_SEC, clamp(tpl.autoHideSec, 3, 12))
+                .putBoolean(KEY_ISLAND_SHOW_IDLE, tpl.showIdle)
+                .putBoolean(KEY_ISLAND_HIDE_LANDSCAPE, tpl.hideLandscape)
+                .apply();
     }
 
     public boolean isDarkTheme() {

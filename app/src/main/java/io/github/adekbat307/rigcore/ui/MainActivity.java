@@ -154,6 +154,13 @@ public final class MainActivity extends Activity {
             public void onNavigateToModules() {
                 selectTab(3);
             }
+
+            @Override
+            public void onThermalProfileApplied(ThermalControlEngine.ThermalProfile profile) {
+                if (profile != null) {
+                    sessionThermalProfile = profile;
+                }
+            }
         });
         hardwareTab = new HardwareTabView(this, prefs, palette, executor, prof -> sessionThermalProfile = prof);
         gameSpaceTab = new GameSpaceTabView(this, prefs, palette, executor);
@@ -215,15 +222,15 @@ public final class MainActivity extends Activity {
         title.setText(palette.style.uppercaseHeaders ? "RIGCORE" : "RigCore");
         title.setTextColor(palette.textPrimary);
         title.setTextSize(palette.style == ThemeCatalog.SurfaceStyle.MIUI ? 20f : 17f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(ThemeTokens.uiFont(this, palette, true));
         title.setLetterSpacing(palette.style.uppercaseHeaders ? 0.08f : 0.01f);
         titleCol.addView(title);
 
         TextView ver = new TextView(this);
-        ver.setText("2.2 · " + palette.style.displayName + " · " + palette.displayName);
+        ver.setText("2.3 · " + palette.style.displayName + " · " + palette.displayName);
         ver.setTextColor(palette.textMuted);
         ver.setTextSize(10f);
-        ver.setTypeface(Typeface.MONOSPACE);
+        ver.setTypeface(ThemeTokens.monoFont(this, false));
         titleCol.addView(ver);
 
         bar.addView(titleCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -352,7 +359,7 @@ public final class MainActivity extends Activity {
             int color = active ? palette.accent : palette.textSecondary;
             navIcons[i].setColorFilter(color);
             navLabels[i].setTextColor(color);
-            navLabels[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            navLabels[i].setTypeface(ThemeTokens.uiFont(this, palette, active));
 
             if (palette.style.navPillIndicator) {
                 // Material You (AOSP) pill behind icon

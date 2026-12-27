@@ -11,10 +11,13 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
@@ -44,6 +47,7 @@ import io.github.adekbat307.rigcore.core.ThemeTokens;
 import io.github.adekbat307.rigcore.hardware.CpuParser;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
+import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -95,6 +99,8 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
     private String lastAppliedStyleKey = "";
     private IslandModels.IslandSlot lastRenderedSlot = IslandModels.IslandSlot.IDLE;
     private ValueAnimator morphAnimator;
+    private Bitmap lastRawArtRef;
+    private Bitmap cachedRoundedArt;
     private volatile HardwareModels.TelemetrySnapshot latestTelemetry;
     private volatile String liveDiagnosticStatus = "Ожидание событий";
 
@@ -186,7 +192,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         long now = System.currentTimeMillis();
         long durMs = prefs.getIslandNotifAutoHideSec() * 1000L;
         SmartIslandBus.getInstance().postChargingBt(
-                new IslandModels.ChargingBtInfo("RigCore 2.2", "Сплит · Пружина", now, now + durMs)
+                new IslandModels.ChargingBtInfo("RigCore 2.3", "Сплит · Пружина", now, now + durMs)
         );
     }
 
@@ -532,7 +538,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             Object artObj = SmartIslandBus.getInstance().getCurrentMediaArtBitmap();
             if (artObj instanceof Bitmap && !((Bitmap) artObj).isRecycled()) {
                 leftIconView.clearColorFilter();
-                leftIconView.setImageBitmap((Bitmap) artObj);
+                leftIconView.setImageBitmap(getRoundedArt((Bitmap) artObj));
                 leftIconView.setVisibility(View.VISIBLE);
             } else {
                 leftIconView.setImageResource(state.media.playing ? R.drawable.ic_play : R.drawable.ic_pause);
@@ -602,7 +608,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             Object artObj = SmartIslandBus.getInstance().getCurrentMediaArtBitmap();
             if (artObj instanceof Bitmap && !((Bitmap) artObj).isRecycled()) {
                 ImageView artIv = new ImageView(ctx);
-                artIv.setImageBitmap((Bitmap) artObj);
+                artIv.setImageBitmap(getRoundedArt((Bitmap) artObj));
                 artIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                         ThemeTokens.dp(ctx, 44), ThemeTokens.dp(ctx, 44));
@@ -724,6 +730,47 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
             refreshRenderState();
         }));
         expandedBox.addView(hzRow);
+
+        LinearLayout thRow = new LinearLayout(ctx);
+        thRow.setOrientation(LinearLayout.HORIZONTAL);
+        thRow.setPadding(0, ThemeTokens.dp(ctx, 6), 0, 0);
+        thRow.addView(makeActionChip("Термо Сток", v -> applyQuickThermal(ThermalControlEngine.ThermalProfile.STOCK)));
+        thRow.addView(makeActionChip("Игровой", v -> applyQuickThermal(ThermalControlEngine.ThermalProfile.GAMING)));
+        thRow.addView(makeActionChip("Без лим.", v -> applyQuickThermal(ThermalControlEngine.ThermalProfile.NO_LIMITS)));
+        expandedBox.addView(thRow);
+    }
+
+    private void applyQuickThermal(ThermalControlEngine.ThermalProfile profile) {
+        if (bgExecutor != null) {
+            try {
+                bgExecutor.execute(() -> ThermalControlEngine.applyProfile(shell, profile));
+            } catch (Exception ignored) {
+            }
+        }
+        expanded = false;
+        quickPanelMode = false;
+        refreshRenderState();
+    }
+
+    private Bitmap getRoundedArt(Bitmap src) {
+        if (src == null || src.isRecycled()) return src;
+        if (src == lastRawArtRef && cachedRoundedArt != null && !cachedRoundedArt.isRecycled()) {
+            return cachedRoundedArt;
+        }
+        try {
+            int size = Math.min(src.getWidth(), src.getHeight());
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pt.setShader(new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            float rad = size * 0.28f;
+            c.drawRoundRect(new RectF(0f, 0f, size, size), rad, rad, pt);
+            lastRawArtRef = src;
+            cachedRoundedArt = out;
+            return out;
+        } catch (Exception ignored) {
+            return src;
+        }
     }
 
     private void applyQuickProfile(String preset) {
@@ -1087,7 +1134,7 @@ public final class SmartIslandOverlayController implements SmartIslandBus.Listen
         tv.setText(text);
         tv.setTextColor(color);
         tv.setTextSize(sp);
-        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTypeface(ThemeTokens.monoFont(ctx, false));
         return tv;
     }
 

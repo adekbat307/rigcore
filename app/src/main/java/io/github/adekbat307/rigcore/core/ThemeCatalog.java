@@ -12,6 +12,34 @@ public final class ThemeCatalog {
     public static final String ID_NORDIC_SLATE = "nordic_slate";
     public static final String ID_ESPRESSO_COPPER = "espresso_copper";
     public static final String ID_EINK_MONO = "eink_mono";
+    public static final String ID_MIDNIGHT_COBALT = "midnight_cobalt";
+    public static final String ID_FOREST_OLIVE = "forest_olive";
+    public static final String ID_CRIMSON_CARBON = "crimson_carbon";
+    public static final String ID_SANDSTONE_DAY = "sandstone_day";
+
+    public enum FontPack {
+        INTER("Inter", "Чистый студийный гротеск (OFL)"),
+        RUBIK("Rubik", "Мягкий округлый шрифт HyperOS / ColorOS (OFL)"),
+        JETBRAINS_MONO("JetBrains Mono", "Технический приборный моноширинный (OFL)"),
+        SYSTEM("Системный", "Шрифт прошивки Android");
+
+        public final String displayName;
+        public final String subtitle;
+
+        FontPack(String displayName, String subtitle) {
+            this.displayName = displayName;
+            this.subtitle = subtitle;
+        }
+
+        public static FontPack fromId(String id) {
+            if (id == null) return INTER;
+            try {
+                return FontPack.valueOf(id.trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {
+                return INTER;
+            }
+        }
+    }
 
     private ThemeCatalog() {
     }
@@ -174,12 +202,48 @@ public final class ThemeCatalog {
             0xFF2B7A54, 0xFFB06D19, 0xFFB83232
     );
 
+    public static final ThemeSpec MIDNIGHT_COBALT = new ThemeSpec(
+            ID_MIDNIGHT_COBALT, "Полночь · Кобальт", "Глубокий синий стиль ColorOS / HyperOS", true,
+            0xFF0C121D, 0xFF141D2D, 0xFF1C283E, 0xFF2A3B58,
+            0xFFEEF3FA, 0xFF91A4C0, 0xFF607492,
+            0xFF4F8FF0, 0xFF152745, 0xFFFFFFFF,
+            0xFF4BA686, 0xFFDF9B46, 0xFFDE5B5B
+    );
+
+    public static final ThemeSpec FOREST_OLIVE = new ThemeSpec(
+            ID_FOREST_OLIVE, "Лес · Шалфей", "Спокойная тёмная палитра Material You", true,
+            0xFF0F1411, 0xFF161E19, 0xFF1F2A23, 0xFF2C3B31,
+            0xFFEDF3EE, 0xFF93A598, 0xFF617467,
+            0xFF6FB583, 0xFF1A2D20, 0xFF0C120E,
+            0xFF6FB583, 0xFFD89D48, 0xFFD95C57
+    );
+
+    public static final ThemeSpec CRIMSON_CARBON = new ThemeSpec(
+            ID_CRIMSON_CARBON, "Карбон · Рубин", "Игровой тёмный карбон Game Turbo", true,
+            0xFF110E10, 0xFF1A1518, 0xFF241D21, 0xFF352B31,
+            0xFFF4EEF0, 0xFFA6969C, 0xFF74646A,
+            0xFFE05263, 0xFF2F151A, 0xFFFFFFFF,
+            0xFF53A97B, 0xFFE09A42, 0xFFE05263
+    );
+
+    public static final ThemeSpec SANDSTONE_DAY = new ThemeSpec(
+            ID_SANDSTONE_DAY, "Песчаник · День", "Светлый воздушный стиль ColorOS", false,
+            0xFFF2F4F8, 0xFFFFFFFF, 0xFFE7ECF3, 0xFFD2DBE6,
+            0xFF151C26, 0xFF536173, 0xFF8391A4,
+            0xFF2563EB, 0xFFE4EEFD, 0xFFFFFFFF,
+            0xFF2A855C, 0xFFC57B1C, 0xFFC93535
+    );
+
     private static final List<ThemeSpec> ALL = Collections.unmodifiableList(Arrays.asList(
             OBSIDIAN_AMBER,
             OLED_TITANIUM,
             NORDIC_SLATE,
             ESPRESSO_COPPER,
+            MIDNIGHT_COBALT,
+            FOREST_OLIVE,
+            CRIMSON_CARBON,
             PAPER_AMBER,
+            SANDSTONE_DAY,
             EINK_MONO
     ));
 

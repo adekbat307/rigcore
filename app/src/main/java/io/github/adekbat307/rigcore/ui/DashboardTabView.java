@@ -12,6 +12,7 @@ import android.widget.Toast;
 import io.github.adekbat307.rigcore.core.AppPrefs;
 import io.github.adekbat307.rigcore.core.CoreForegroundService;
 import io.github.adekbat307.rigcore.core.PermissionHelper;
+import io.github.adekbat307.rigcore.core.PresetCatalog;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
 import io.github.adekbat307.rigcore.gamespace.GameProfileStore;
@@ -19,9 +20,12 @@ import io.github.adekbat307.rigcore.gamespace.RigCoreAccessibilityService;
 import io.github.adekbat307.rigcore.hardware.CpuParser;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
+import io.github.adekbat307.rigcore.hardware.SystemTweaksEngine;
+import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalStressEngine;
 
 import java.io.File;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 
@@ -30,6 +34,7 @@ public final class DashboardTabView {
     public interface HostCallbacks {
         void onRootRechecked(boolean rootAvailable);
         void onNavigateToModules();
+        void onThermalProfileApplied(ThermalControlEngine.ThermalProfile profile);
     }
 
     private static final int[] HZ_OPTIONS = {30, 60, 90, 120};
@@ -52,6 +57,9 @@ public final class DashboardTabView {
     private UiComponents.SegmentedBar profileBar;
     private UiComponents.SegmentedBar refreshBar;
     private TextView ramCleanResultView;
+    private LinearLayout phonePresetsContainer;
+    private TextView phonePresetStatusView;
+    private volatile HardwareModels.TelemetrySnapshot latestSnapshot;
     private UiComponents.SwitchRow islandRow;
     private UiComponents.SwitchRow hudRow;
     private UiComponents.SwitchRow gameRow;
@@ -107,6 +115,7 @@ public final class DashboardTabView {
 
     public void updateTelemetry(HardwareModels.TelemetrySnapshot snap) {
         if (snap == null) return;
+        this.latestSnapshot = snap;
         fpsTile.valueView.setText(snap.fps.fps > 0 ? (snap.fps.fps + " FPS") : "— FPS");
         fpsTile.subView.setText(snap.fps.source + " · " + snap.refreshRateHz + " Hz");
 
@@ -242,7 +251,7 @@ public final class DashboardTabView {
         gaugeCard = UiComponents.makeSurfaceSection(ctx, p);
         gaugeView = new PerformanceGaugeView(ctx, p);
         gaugeCard.addView(gaugeView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 268)));
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 290)));
         content.addView(gaugeCard);
 
         // Live Graph container
@@ -254,6 +263,23 @@ public final class DashboardTabView {
         graphBox.addView(graphView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 96)));
         content.addView(graphBox, gbLp);
+
+        // 1-Tap Phone Tuning Presets (Encore / PerfMTK / KTSR inspired)
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Шаблоны настройки телефона (1 тап)"));
+        LinearLayout presetBox = UiComponents.makeSurfaceSection(ctx, p);
+        phonePresetStatusView = new TextView(ctx);
+        phonePresetStatusView.setTextColor(p.textSecondary);
+        phonePresetStatusView.setTextSize(11f);
+        phonePresetStatusView.setTypeface(ThemeTokens.monoFont(ctx, false));
+        phonePresetStatusView.setText("Активный шаблон: " + PresetCatalog.phonePresetById(prefs.getActivePhonePresetId()).name);
+        phonePresetStatusView.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 8));
+        presetBox.addView(phonePresetStatusView);
+
+        phonePresetsContainer = new LinearLayout(ctx);
+        phonePresetsContainer.setOrientation(LinearLayout.VERTICAL);
+        renderPhonePresetCards();
+        presetBox.addView(phonePresetsContainer);
+        content.addView(presetBox);
 
         // Global CPU profile
         content.addView(UiComponents.makeSectionTitle(ctx, p, "Профиль CPU (текущая сессия)"));
@@ -391,5 +417,84 @@ public final class DashboardTabView {
         content.addView(modBox);
         rootScroll.addView(content);
         refreshState();
+    }
+
+    private void renderPhonePresetCards() {
+        if (phonePresetsContainer == null) return;
+        phonePresetsContainer.removeAllViews();
+        String activeId = prefs.getActivePhonePresetId();
+        List<PresetCatalog.PhonePreset> presets = PresetCatalog.allPhonePresets();
+        int gap = ThemeTokens.dp(ctx, 6);
+
+        for (int i = 0; i < presets.size(); i++) {
+            PresetCatalog.PhonePreset pp = presets.get(i);
+            boolean active = pp.id.equals(activeId);
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(ThemeTokens.dp(ctx, 50));
+            int hp = ThemeTokens.dp(ctx, 11);
+            int vp = ThemeTokens.dp(ctx, 8);
+            row.setPadding(hp, vp, hp, vp);
+            row.setBackground(UiComponents.makeStyledDrawable(
+                    ctx,
+                    active ? p.accentMuted : p.surfaceElevated,
+                    active ? p.accent : p.border,
+                    active ? 1 : p.style.borderWidthDp,
+                    p.style.controlRadiusDp
+            ));
+
+            LinearLayout col = new LinearLayout(ctx);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView title = new TextView(ctx);
+            title.setText(pp.name);
+            title.setTextColor(p.textPrimary);
+            title.setTextSize(13f);
+            title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
+            col.addView(title);
+
+            TextView sub = new TextView(ctx);
+            sub.setText(pp.summary);
+            sub.setTextColor(p.textSecondary);
+            sub.setTextSize(10.5f);
+            sub.setTypeface(ThemeTokens.monoFont(ctx, false));
+            col.addView(sub);
+            row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView badge = new TextView(ctx);
+            badge.setText(active ? "АКТИВЕН" : (pp.refreshRateHz + "Hz"));
+            badge.setTextColor(active ? p.accent : p.textMuted);
+            badge.setTextSize(10f);
+            badge.setTypeface(ThemeTokens.monoFont(ctx, true));
+            badge.setPadding(ThemeTokens.dp(ctx, 6), 0, 0, 0);
+            row.addView(badge);
+
+            row.setOnClickListener(v -> {
+                phonePresetStatusView.setText("Применение: " + pp.name + "...");
+                HardwareModels.BatteryThermalStatus bat = latestSnapshot != null ? latestSnapshot.battery : null;
+                executor.execute(() -> {
+                    SystemTweaksEngine.PresetApplyResult res = SystemTweaksEngine.applyPhonePreset(
+                            RootShell.getInstance(), pp, bat
+                    );
+                    rootScroll.post(() -> {
+                        if (res.success) {
+                            prefs.setActivePhonePresetId(pp.id);
+                            if (callbacks != null) {
+                                callbacks.onThermalProfileApplied(res.appliedThermal);
+                            }
+                        }
+                        phonePresetStatusView.setText(res.summary);
+                        phonePresetStatusView.setTextColor(res.success ? p.ok : p.warn);
+                        renderPhonePresetCards();
+                        Toast.makeText(ctx, res.summary, Toast.LENGTH_LONG).show();
+                    });
+                });
+            });
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i < presets.size() - 1) lp.bottomMargin = gap;
+            phonePresetsContainer.addView(row, lp);
+        }
     }
 }

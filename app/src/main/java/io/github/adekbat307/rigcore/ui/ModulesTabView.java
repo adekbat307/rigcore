@@ -17,6 +17,7 @@ import android.widget.Toast;
 import io.github.adekbat307.rigcore.core.AppPrefs;
 import io.github.adekbat307.rigcore.core.CoreForegroundService;
 import io.github.adekbat307.rigcore.core.PermissionHelper;
+import io.github.adekbat307.rigcore.core.PresetCatalog;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeCatalog;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
@@ -112,8 +113,23 @@ public final class ModulesTabView {
         int pad = ThemeTokens.dp(ctx, 16);
         content.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 24));
 
-        // 1. OEM Interface Style (MIUI/HyperOS, Clean Android, ColorOS, Instrument) + 6 Color Themes
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Стиль оболочки интерфейса"));
+        // 1. Ready-to-use 1-Tap Style Templates (Shell + Theme + Font + Gauge)
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Готовые шаблоны стиля (1 тап)"));
+        LinearLayout kitBox = UiComponents.makeSurfaceSection(ctx, p);
+        List<PresetCatalog.StyleTemplate> kits = PresetCatalog.allStyleTemplates();
+        for (int i = 0; i < kits.size(); i++) {
+            PresetCatalog.StyleTemplate kit = kits.get(i);
+            kitBox.addView(buildStyleTemplateRow(kit));
+            if (i < kits.size() - 1) {
+                View sp = new View(ctx);
+                kitBox.addView(sp, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 6)));
+            }
+        }
+        content.addView(kitBox);
+
+        // 2. OEM Interface Style + Font Pack + 10 Color Palettes
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Оболочка и встроенные шрифты (OFL)"));
         LinearLayout styleBox = UiComponents.makeSurfaceSection(ctx, p);
         ThemeCatalog.SurfaceStyle curStyle = ThemeCatalog.SurfaceStyle.fromId(prefs.getSurfaceStyle());
         ThemeCatalog.SurfaceStyle[] allStyles = ThemeCatalog.SurfaceStyle.values();
@@ -126,9 +142,24 @@ public final class ModulesTabView {
                         LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 6)));
             }
         }
+
+        styleBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+        addSmallLabel(styleBox, "Шрифт интерфейса (встроенные OFL с кириллицей)");
+        ThemeCatalog.FontPack curFont = ThemeCatalog.FontPack.fromId(prefs.getFontPack());
+        ThemeCatalog.FontPack[] allFonts = ThemeCatalog.FontPack.values();
+        String[] fontLabels = {"Inter", "Rubik", "Mono", "Систем."};
+        UiComponents.SegmentedBar fontBar = new UiComponents.SegmentedBar(
+                ctx, p, fontLabels, curFont.ordinal(), idx -> {
+            String target = allFonts[idx].name();
+            if (!target.equals(prefs.getFontPack())) {
+                prefs.setFontPack(target);
+                if (themeCallback != null) themeCallback.onThemeChanged();
+            }
+        });
+        styleBox.addView(fontBar.root);
         content.addView(styleBox);
 
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Цветовые темы (6 палитр)"));
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Цветовые темы (10 палитр)"));
         LinearLayout themeBox = UiComponents.makeSurfaceSection(ctx, p);
         String activeThemeId = prefs.getThemeId();
         List<ThemeCatalog.ThemeSpec> themes = ThemeCatalog.allThemes();
@@ -144,8 +175,8 @@ public final class ModulesTabView {
         }
         content.addView(themeBox);
 
-        // 2. SmartIsland 2.2 / HyperIsland section
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "SmartIsland 2.2 и HyperIsland"));
+        // 3. SmartIsland 2.3 / HyperIsland section + 6 1-Tap Island Templates
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "SmartIsland 2.3 — Шаблоны и настройка"));
         LinearLayout islandBox = UiComponents.makeSurfaceSection(ctx, p);
 
         // Live in-app pill preview
@@ -216,6 +247,21 @@ public final class ModulesTabView {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         testLp.topMargin = ThemeTokens.dp(ctx, 6);
         islandBox.addView(testBtn, testLp);
+
+        islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+        addSmallLabel(islandBox, "Готовые шаблоны SmartIsland (1 тап)");
+        List<PresetCatalog.IslandTemplate> islandTemplates = PresetCatalog.allIslandTemplates();
+        String activeIslId = prefs.getActiveIslandTemplateId();
+        for (int i = 0; i < islandTemplates.size(); i++) {
+            PresetCatalog.IslandTemplate tpl = islandTemplates.get(i);
+            islandBox.addView(buildIslandTemplateRow(tpl, tpl.id.equals(activeIslId)));
+            if (i < islandTemplates.size() - 1) {
+                View sp = new View(ctx);
+                islandBox.addView(sp, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 5)));
+            }
+        }
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
@@ -481,10 +527,10 @@ public final class ModulesTabView {
         sysBox.addView(grantRootBtn, gLp);
 
         TextView about = new TextView(ctx);
-        about.setText("RigCore 2.2.0 · io.github.adekbat307.rigcore · GPL-3.0 · Без рекламы и SDK");
+        about.setText("RigCore 2.3.0 · io.github.adekbat307.rigcore · GPL-3.0 · Без рекламы и SDK");
         about.setTextColor(p.textMuted);
         about.setTextSize(11f);
-        about.setTypeface(Typeface.MONOSPACE);
+        about.setTypeface(ThemeTokens.monoFont(ctx, false));
         about.setPadding(0, ThemeTokens.dp(ctx, 12), 0, 0);
         sysBox.addView(about);
 
@@ -509,6 +555,121 @@ public final class ModulesTabView {
         float badgeSp = idx == 0 ? 10f : (idx == 2 ? 12.5f : 11f);
         islandPreviewLeft.setTextSize(mainSp);
         islandPreviewRight.setTextSize(badgeSp);
+    }
+
+    private View buildStyleTemplateRow(PresetCatalog.StyleTemplate kit) {
+        ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(kit.themeId);
+        boolean active = spec.id.equals(prefs.getThemeId())
+                && kit.surfaceStyle.name().equals(prefs.getSurfaceStyle())
+                && kit.fontPack.name().equals(prefs.getFontPack());
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(ThemeTokens.dp(ctx, 52));
+        int hp = ThemeTokens.dp(ctx, 10);
+        int vp = ThemeTokens.dp(ctx, 8);
+        row.setPadding(hp, vp, hp, vp);
+        row.setBackground(UiComponents.makeStyledDrawable(
+                ctx,
+                active ? p.accentMuted : p.surfaceElevated,
+                active ? p.accent : p.border,
+                active ? 1 : p.style.borderWidthDp,
+                p.style.controlRadiusDp
+        ));
+
+        LinearLayout swatches = new LinearLayout(ctx);
+        swatches.setOrientation(LinearLayout.HORIZONTAL);
+        swatches.setGravity(Gravity.CENTER_VERTICAL);
+        addSwatch(swatches, spec.bg, spec.border);
+        addSwatch(swatches, spec.accent, spec.border);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        swLp.rightMargin = ThemeTokens.dp(ctx, 10);
+        row.addView(swatches, swLp);
+
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(ctx);
+        title.setText(kit.name);
+        title.setTextColor(p.textPrimary);
+        title.setTextSize(13.5f);
+        title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
+        col.addView(title);
+
+        TextView sub = new TextView(ctx);
+        sub.setText(kit.description);
+        sub.setTextColor(p.textSecondary);
+        sub.setTextSize(11f);
+        sub.setTypeface(ThemeTokens.uiFont(ctx, p, false));
+        col.addView(sub);
+        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(ctx);
+        badge.setText(active ? "АКТИВЕН" : "1 ТАП");
+        badge.setTextColor(active ? p.accent : p.textMuted);
+        badge.setTextSize(10f);
+        badge.setTypeface(ThemeTokens.monoFont(ctx, true));
+        row.addView(badge);
+
+        row.setOnClickListener(v -> {
+            prefs.applyStyleTemplate(kit);
+            reloadIsland();
+            CoreForegroundService.syncService(ctx);
+            Toast.makeText(ctx, "Шаблон стиля: " + kit.name, Toast.LENGTH_SHORT).show();
+            if (themeCallback != null) themeCallback.onThemeChanged();
+        });
+        return row;
+    }
+
+    private View buildIslandTemplateRow(PresetCatalog.IslandTemplate tpl, boolean active) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(ThemeTokens.dp(ctx, 48));
+        int hp = ThemeTokens.dp(ctx, 10);
+        int vp = ThemeTokens.dp(ctx, 7);
+        row.setPadding(hp, vp, hp, vp);
+        row.setBackground(UiComponents.makeStyledDrawable(
+                ctx,
+                active ? p.accentMuted : p.surfaceElevated,
+                active ? p.accent : p.border,
+                active ? 1 : p.style.borderWidthDp,
+                p.style.controlRadiusDp
+        ));
+
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(ctx);
+        title.setText(tpl.name);
+        title.setTextColor(p.textPrimary);
+        title.setTextSize(13f);
+        title.setTypeface(ThemeTokens.uiFont(ctx, p, true));
+        col.addView(title);
+
+        TextView sub = new TextView(ctx);
+        sub.setText(tpl.description);
+        sub.setTextColor(p.textSecondary);
+        sub.setTextSize(10.5f);
+        sub.setTypeface(ThemeTokens.uiFont(ctx, p, false));
+        col.addView(sub);
+        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(ctx);
+        badge.setText(active ? "АКТИВЕН" : (tpl.widthDp + "dp"));
+        badge.setTextColor(active ? p.accent : p.textMuted);
+        badge.setTextSize(10f);
+        badge.setTypeface(ThemeTokens.monoFont(ctx, true));
+        row.addView(badge);
+
+        row.setOnClickListener(v -> {
+            prefs.applyIslandTemplate(tpl);
+            updateIslandPreview();
+            reloadIsland();
+            Toast.makeText(ctx, "Шаблон SmartIsland: " + tpl.name, Toast.LENGTH_SHORT).show();
+            if (themeCallback != null) themeCallback.onThemeChanged();
+        });
+        return row;
     }
 
     private View buildSurfaceStyleRow(ThemeCatalog.SurfaceStyle st, boolean active) {

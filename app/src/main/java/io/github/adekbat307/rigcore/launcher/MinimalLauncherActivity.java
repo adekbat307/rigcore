@@ -131,7 +131,8 @@ public final class MinimalLauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (!prefs.getThemeId().equals(palette.themeId)
-                || !prefs.getSurfaceStyle().equals(palette.style.name())) {
+                || !prefs.getSurfaceStyle().equals(palette.style.name())
+                || !prefs.getFontPack().equals(palette.fontPack.name())) {
             recreate();
             return;
         }
@@ -179,19 +180,20 @@ public final class MinimalLauncherActivity extends Activity {
         });
 
         clockView = new TextView(this);
-        clockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        clockView.setTypeface(ThemeTokens.monoFont(this, true));
         applyClockSize();
         clockView.setTextColor(palette.textPrimary);
         homeContainer.addView(clockView);
 
         dateView = new TextView(this);
         dateView.setTextSize(14f);
+        dateView.setTypeface(ThemeTokens.uiFont(this, palette, false));
         dateView.setTextColor(palette.textSecondary);
         dateView.setPadding(0, ThemeTokens.dp(this, 4), 0, 0);
         homeContainer.addView(dateView);
 
         telemetryLine = new TextView(this);
-        telemetryLine.setTypeface(Typeface.MONOSPACE);
+        telemetryLine.setTypeface(ThemeTokens.monoFont(this, false));
         telemetryLine.setTextSize(12f);
         telemetryLine.setTextColor(palette.accent);
         telemetryLine.setPadding(0, ThemeTokens.dp(this, 10), 0, ThemeTokens.dp(this, 20));

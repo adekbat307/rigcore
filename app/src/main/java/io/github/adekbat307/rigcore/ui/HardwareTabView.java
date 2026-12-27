@@ -18,6 +18,7 @@ import io.github.adekbat307.rigcore.core.ThemeTokens;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
 import io.github.adekbat307.rigcore.hardware.GpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
+import io.github.adekbat307.rigcore.hardware.SystemTweaksEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalControlEngine;
 import io.github.adekbat307.rigcore.hardware.ThermalStressEngine;
 import io.github.adekbat307.rigcore.hardware.ZramRepository;
@@ -46,7 +47,7 @@ public final class HardwareTabView {
 
     private final LinearLayout root;
     private final LinearLayout subContainer;
-    private int activeSubTab = 0; // 0=CPU, 1=GPU, 2=ZRAM, 3=Термо
+    private int activeSubTab = 0; // 0=CPU, 1=GPU, 2=ZRAM, 3=Термо, 4=Система
 
     private volatile HardwareModels.TelemetrySnapshot latestSnapshot;
     private ThermalStressEngine.StressSession activeStressSession;
@@ -79,7 +80,7 @@ public final class HardwareTabView {
         int pad = ThemeTokens.dp(ctx, 16);
         headerPad.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 8));
         UiComponents.SegmentedBar subBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"CPU", "GPU", "ZRAM", "Термо"}, 0, idx -> {
+                ctx, p, new String[]{"CPU", "GPU", "ZRAM", "Термо", "Ядро"}, 0, idx -> {
             activeSubTab = idx;
             reloadActiveSubTab();
         });
@@ -141,8 +142,10 @@ public final class HardwareTabView {
             loadGpuTab();
         } else if (tab == 2) {
             loadZramTab();
-        } else {
+        } else if (tab == 3) {
             loadThermalTab();
+        } else {
+            loadKernelTweaksTab();
         }
     }
 
@@ -855,5 +858,133 @@ public final class HardwareTabView {
                     }
                 }
         );
+    }
+
+    private void loadKernelTweaksTab() {
+        executor.execute(() -> {
+            SystemTweaksEngine.TweaksState st = SystemTweaksEngine.readState(RootShell.getInstance());
+            root.post(() -> {
+                if (activeSubTab != 4) return;
+                subContainer.removeAllViews();
+
+                // 1. Android System Animation Scales
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Скорость анимаций интерфейса Android"));
+                LinearLayout animBox = UiComponents.makeSurfaceSection(ctx, p);
+                float[] scales = {0.0f, 0.5f, 0.75f, 1.0f};
+                int animIdx = 3;
+                for (int i = 0; i < scales.length; i++) {
+                    if (Math.abs(st.animScale - scales[i]) <= 0.1f) {
+                        animIdx = i;
+                        break;
+                    }
+                }
+                UiComponents.SegmentedBar animBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"0.0x", "0.5x", "0.75x", "1.0x"}, animIdx, idx -> {
+                    float target = scales[idx];
+                    executor.execute(() -> {
+                        boolean ok = SystemTweaksEngine.setAnimationScale(RootShell.getInstance(), target);
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? "Масштаб анимаций: " + target + "x" : "Ошибка записи настроек",
+                                Toast.LENGTH_SHORT).show());
+                    });
+                });
+                animBox.addView(animBar.root);
+                subContainer.addView(animBox);
+
+                // 2. Block I/O Scheduler & Read-Ahead
+                if (!st.blockDevicePath.isEmpty()) {
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Хранилище и I/O (" + st.blockDevicePath + ")"));
+                    LinearLayout ioBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                    TextView ioBtn = UiComponents.makeButton(ctx, p, "I/O планировщик: " + st.activeIoScheduler, false, v -> {
+                        if (st.availableIoSchedulers.isEmpty()) return;
+                        String[] arr = st.availableIoSchedulers.toArray(new String[0]);
+                        new AlertDialog.Builder(ctx)
+                                .setTitle("I/O планировщик · " + st.blockDevicePath)
+                                .setItems(arr, (d, which) -> {
+                                    String chosen = arr[which];
+                                    executor.execute(() -> {
+                                        boolean ok = SystemTweaksEngine.setIoScheduler(RootShell.getInstance(), st.blockDevicePath, chosen);
+                                        root.post(() -> {
+                                            Toast.makeText(ctx, ok ? "I/O: " + chosen : "Ошибка записи I/O", Toast.LENGTH_SHORT).show();
+                                            reloadActiveSubTab();
+                                        });
+                                    });
+                                })
+                                .show();
+                    });
+                    ioBox.addView(ioBtn);
+
+                    TextView raLbl = new TextView(ctx);
+                    raLbl.setText("Буфер упреждающего чтения (read_ahead_kb): " + st.readAheadKb + " КБ");
+                    raLbl.setTextColor(p.textSecondary);
+                    raLbl.setTextSize(12f);
+                    raLbl.setTypeface(ThemeTokens.monoFont(ctx, false));
+                    raLbl.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 6));
+                    ioBox.addView(raLbl);
+
+                    int[] raVals = {128, 256, 512, 1024};
+                    int raIdx = 0;
+                    for (int i = 0; i < raVals.length; i++) if (raVals[i] == st.readAheadKb) raIdx = i;
+                    UiComponents.SegmentedBar raBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"128 КБ", "256 КБ", "512 КБ", "1024 КБ"}, raIdx, idx -> {
+                        int targetKb = raVals[idx];
+                        executor.execute(() -> {
+                            boolean ok = SystemTweaksEngine.setReadAheadKb(RootShell.getInstance(), st.blockDevicePath, targetKb);
+                            root.post(() -> {
+                                if (ok) raLbl.setText("Буфер упреждающего чтения (read_ahead_kb): " + targetKb + " КБ");
+                                Toast.makeText(ctx, ok ? "Read-ahead: " + targetKb + " КБ" : "Ошибка записи", Toast.LENGTH_SHORT).show();
+                            });
+                        });
+                    });
+                    ioBox.addView(raBar.root);
+                    subContainer.addView(ioBox);
+                }
+
+                // 3. TCP Congestion Control + MTK FPSGO
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Сеть TCP и MediaTek FPSGO"));
+                LinearLayout netBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                if (!st.availableTcp.isEmpty()) {
+                    TextView tcpBtn = UiComponents.makeButton(ctx, p, "TCP Congestion: " + st.activeTcp, false, v -> {
+                        String[] arr = st.availableTcp.toArray(new String[0]);
+                        new AlertDialog.Builder(ctx)
+                                .setTitle("TCP алгоритм контроля перегрузок")
+                                .setItems(arr, (d, which) -> {
+                                    String chosen = arr[which];
+                                    executor.execute(() -> {
+                                        boolean ok = SystemTweaksEngine.setTcpCongestion(RootShell.getInstance(), chosen);
+                                        root.post(() -> {
+                                            Toast.makeText(ctx, ok ? "TCP: " + chosen : "Ошибка записи TCP", Toast.LENGTH_SHORT).show();
+                                            reloadActiveSubTab();
+                                        });
+                                    });
+                                })
+                                .show();
+                    });
+                    netBox.addView(tcpBtn);
+                }
+
+                if (st.hasFpsgo) {
+                    if (!st.availableTcp.isEmpty()) {
+                        netBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                    }
+                    UiComponents.SwitchRow fpsgoRow = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "MediaTek FPSGO (стабилизатор кадров)",
+                            "Ядерный планировщик кадров /sys/kernel/fpsgo/common/fpsgo_enable",
+                            st.fpsgoEnabled
+                    );
+                    fpsgoRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = SystemTweaksEngine.setFpsgoEnabled(RootShell.getInstance(), checked);
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? ("FPSGO: " + (checked ? "ВКЛ" : "ВЫКЛ")) : "Ошибка записи FPSGO",
+                                Toast.LENGTH_SHORT).show());
+                    }));
+                    netBox.addView(fpsgoRow.root);
+                }
+                subContainer.addView(netBox);
+            });
+        });
     }
 }

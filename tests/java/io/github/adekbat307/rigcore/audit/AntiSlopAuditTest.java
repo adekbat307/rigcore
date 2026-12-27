@@ -41,7 +41,9 @@ public final class AntiSlopAuditTest {
     public static void testAllUiModulesExistAndHaveNoSlopColorsOrEmojis() throws Exception {
         String[] requiredFiles = {
                 "java/io/github/adekbat307/rigcore/core/PermissionHelper.java",
+                "java/io/github/adekbat307/rigcore/core/PresetCatalog.java",
                 "java/io/github/adekbat307/rigcore/core/ThemeCatalog.java",
+                "java/io/github/adekbat307/rigcore/hardware/SystemTweaksEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalControlEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalStressEngine.java",
                 "java/io/github/adekbat307/rigcore/ui/PerformanceGaugeView.java",
@@ -85,12 +87,15 @@ public final class AntiSlopAuditTest {
                 Files.readAllBytes(APP_MAIN.resolve("AndroidManifest.xml")), StandardCharsets.UTF_8
         );
         assertTrue(manifest.contains("package=\"io.github.adekbat307.rigcore\""));
-        assertTrue(manifest.contains("android:versionCode=\"220\""));
-        assertTrue(manifest.contains("android:versionName=\"2.2.0\""));
+        assertTrue(manifest.contains("android:versionCode=\"230\""));
+        assertTrue(manifest.contains("android:versionName=\"2.3.0\""));
         assertTrue(manifest.contains("MinimalLauncherActivity"));
         assertTrue(manifest.contains("android:enabled=\"false\""));
-        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.allThemes().size() == 6);
+        assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.allThemes().size() == 10);
         assertTrue(io.github.adekbat307.rigcore.core.ThemeCatalog.SurfaceStyle.values().length == 4);
+        assertTrue(Files.exists(APP_MAIN.resolve("res/font/font_inter.ttf")));
+        assertTrue(Files.exists(APP_MAIN.resolve("res/font/font_jetbrains_mono.ttf")));
+        assertTrue(Files.exists(APP_MAIN.resolve("res/font/font_rubik.ttf")));
 
         Path licensePath = PROJECT_ROOT.resolve("LICENSE");
         assertTrue(Files.exists(licensePath), "LICENSE file must exist");

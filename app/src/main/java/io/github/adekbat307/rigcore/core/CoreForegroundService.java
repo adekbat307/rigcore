@@ -445,7 +445,7 @@ public final class CoreForegroundService extends Service {
 
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_dashboard)
-                .setContentTitle("RigCore 2.2")
+                .setContentTitle("RigCore 2.3")
                 .setContentText(subtitle)
                 .setOngoing(true)
                 .setContentIntent(openPi)

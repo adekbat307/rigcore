@@ -39,7 +39,7 @@ public final class UiComponents {
             tv.setText(title);
             tv.setTextColor(p.textPrimary);
             tv.setTextSize(13f);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(ThemeTokens.uiFont(ctx, p, true));
             row.addView(tv);
             return row;
         }
@@ -49,13 +49,13 @@ public final class UiComponents {
             tv.setText(title);
             tv.setTextColor(p.textSecondary);
             tv.setTextSize(13f);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(ThemeTokens.uiFont(ctx, p, true));
             tv.setPadding(ThemeTokens.dp(ctx, 6), ThemeTokens.dp(ctx, 18), 0, ThemeTokens.dp(ctx, 8));
         } else if (p.style == ThemeCatalog.SurfaceStyle.AOSP) {
             tv.setText(title);
             tv.setTextColor(p.accent);
             tv.setTextSize(12f);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(ThemeTokens.uiFont(ctx, p, true));
             tv.setLetterSpacing(0.02f);
             tv.setPadding(ThemeTokens.dp(ctx, 4), ThemeTokens.dp(ctx, 16), 0, ThemeTokens.dp(ctx, 7));
         } else {
@@ -63,7 +63,7 @@ public final class UiComponents {
             tv.setTextColor(p.textMuted);
             tv.setTextSize(11f);
             tv.setLetterSpacing(0.08f);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(ThemeTokens.uiFont(ctx, p, true));
             tv.setPadding(ThemeTokens.dp(ctx, 2), ThemeTokens.dp(ctx, 14), 0, ThemeTokens.dp(ctx, 6));
         }
         return tv;
@@ -119,6 +119,7 @@ public final class UiComponents {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextSize(12f);
+        tv.setTypeface(ThemeTokens.uiFont(ctx, p, false));
         tv.setTextColor(warn ? p.accent : p.textSecondary);
         int hp = ThemeTokens.dp(ctx, 12);
         int vp = ThemeTokens.dp(ctx, 10);
@@ -136,7 +137,7 @@ public final class UiComponents {
         TextView btn = new TextView(ctx);
         btn.setText(label);
         btn.setTextSize(13f);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTypeface(ThemeTokens.uiFont(ctx, p, true));
         btn.setGravity(Gravity.CENTER);
         btn.setMinHeight(ThemeTokens.dp(ctx, 44));
         int hp = ThemeTokens.dp(ctx, 14);
@@ -185,12 +186,14 @@ public final class UiComponents {
         t.setText(title);
         t.setTextColor(p.textPrimary);
         t.setTextSize(14f);
+        t.setTypeface(ThemeTokens.uiFont(ctx, p, false));
         textCol.addView(t);
 
         TextView sub = new TextView(ctx);
         sub.setText(subtitle);
         sub.setTextColor(p.textSecondary);
         sub.setTextSize(12f);
+        sub.setTypeface(ThemeTokens.uiFont(ctx, p, false));
         sub.setVisibility(subtitle != null && !subtitle.isEmpty() ? View.VISIBLE : View.GONE);
         textCol.addView(sub);
 
@@ -234,7 +237,7 @@ public final class UiComponents {
                 TextView btn = new TextView(ctx);
                 btn.setText(labels[i]);
                 btn.setTextSize(12f);
-                btn.setTypeface(Typeface.DEFAULT_BOLD);
+                btn.setTypeface(ThemeTokens.uiFont(ctx, p, true));
                 btn.setGravity(Gravity.CENTER);
                 btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 btn.setMinHeight(ThemeTokens.dp(ctx, 44));
@@ -292,6 +295,7 @@ public final class UiComponents {
             lbl.setText(p.style.uppercaseHeaders ? label.toUpperCase() : label);
             lbl.setTextColor(p.textMuted);
             lbl.setTextSize(p.style.uppercaseHeaders ? 10f : 11f);
+            lbl.setTypeface(ThemeTokens.uiFont(ctx, p, true));
             lbl.setLetterSpacing(p.style.uppercaseHeaders ? 0.08f : 0.01f);
             this.root.addView(lbl);
 
@@ -299,7 +303,7 @@ public final class UiComponents {
             this.valueView.setText(initialValue);
             this.valueView.setTextColor(p.textPrimary);
             this.valueView.setTextSize(20f);
-            this.valueView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            this.valueView.setTypeface(ThemeTokens.monoFont(ctx, true));
             this.valueView.setPadding(0, ThemeTokens.dp(ctx, 4), 0, ThemeTokens.dp(ctx, 2));
             this.root.addView(this.valueView);
 
@@ -307,7 +311,7 @@ public final class UiComponents {
             this.subView.setText(initialSub);
             this.subView.setTextColor(p.textSecondary);
             this.subView.setTextSize(11f);
-            this.subView.setTypeface(Typeface.MONOSPACE);
+            this.subView.setTypeface(ThemeTokens.monoFont(ctx, false));
             this.root.addView(this.subView);
         }
     }
@@ -346,7 +350,7 @@ public final class UiComponents {
 
             textPaint.setColor(palette.textMuted);
             textPaint.setTextSize(ThemeTokens.dpF(ctx, 10f));
-            textPaint.setTypeface(Typeface.MONOSPACE);
+            textPaint.setTypeface(ThemeTokens.monoFont(ctx, false));
         }
 
         public void pushSample(int cpuPct, int gpuPct) {
