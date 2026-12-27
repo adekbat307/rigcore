@@ -20,11 +20,11 @@ public final class SmartIslandBus {
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
 
     private volatile IslandModels.MediaInfo currentMedia;
+    private volatile Object currentMediaArtBitmap; // Held as Object to keep SmartIslandBus pure-JVM!
     private volatile IslandModels.NotifInfo currentNotif;
     private volatile IslandModels.TimerState currentTimer;
     private volatile IslandModels.ChargingBtInfo currentChargingBt;
     private volatile MediaTransportDelegate mediaDelegate;
-    private volatile boolean suppressHyperRequested;
 
     private SmartIslandBus() {
     }
@@ -54,8 +54,17 @@ public final class SmartIslandBus {
     }
 
     public void postMedia(IslandModels.MediaInfo media) {
+        postMedia(media, null);
+    }
+
+    public void postMedia(IslandModels.MediaInfo media, Object artBitmap) {
         this.currentMedia = media;
+        this.currentMediaArtBitmap = media != null ? artBitmap : null;
         notifyListeners();
+    }
+
+    public Object getCurrentMediaArtBitmap() {
+        return currentMediaArtBitmap;
     }
 
     public void postNotification(IslandModels.NotifInfo notif) {

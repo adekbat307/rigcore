@@ -1,6 +1,8 @@
 package com.mtkai.nativeui.ui;
 
 import android.content.Context;
+import android.graphics.Typeface;
+import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -16,6 +18,7 @@ import com.mtkai.nativeui.gamespace.GameProfileStore;
 import com.mtkai.nativeui.hardware.CpuParser;
 import com.mtkai.nativeui.hardware.CpuRepository;
 import com.mtkai.nativeui.hardware.HardwareModels;
+import com.mtkai.nativeui.hardware.ThermalStressEngine;
 
 import java.io.File;
 import java.util.Locale;
@@ -27,6 +30,8 @@ public final class DashboardTabView {
         void onRootRechecked(boolean rootAvailable);
         void onNavigateToModules();
     }
+
+    private static final int[] HZ_OPTIONS = {30, 60, 90, 120};
 
     private final Context ctx;
     private final AppPrefs prefs;
@@ -41,12 +46,15 @@ public final class DashboardTabView {
     private UiComponents.MetricTile gpuRamTile;
     private UiComponents.TelemetryGraphView graphView;
     private UiComponents.SegmentedBar profileBar;
+    private UiComponents.SegmentedBar refreshBar;
+    private TextView ramCleanResultView;
     private UiComponents.SwitchRow islandRow;
     private UiComponents.SwitchRow hudRow;
     private UiComponents.SwitchRow gameRow;
     private TextView rootStatusBanner;
 
     private boolean bindingSwitches = false;
+    private boolean userPickedRefresh = false;
 
     public DashboardTabView(
             Context ctx,
@@ -122,6 +130,15 @@ public final class DashboardTabView {
         ));
 
         graphView.pushSample(snap.cpuLoadPct, snap.gpuLoadPct);
+
+        if (!userPickedRefresh && refreshBar != null) {
+            for (int i = 0; i < HZ_OPTIONS.length; i++) {
+                if (Math.abs(snap.refreshRateHz - HZ_OPTIONS[i]) <= 5) {
+                    refreshBar.setSelected(i);
+                    break;
+                }
+            }
+        }
     }
 
     private void buildContent() {
@@ -133,9 +150,9 @@ public final class DashboardTabView {
         // Root status strip + recheck button
         LinearLayout rootRow = new LinearLayout(ctx);
         rootRow.setOrientation(LinearLayout.HORIZONTAL);
-        rootRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        rootRow.setGravity(Gravity.CENTER_VERTICAL);
         rootRow.setPadding(ThemeTokens.dp(ctx, 12), ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 10), ThemeTokens.dp(ctx, 10));
-        rootRow.setBackground(UiComponents.makeBorderedDrawable(ctx, p.surface, p.border, 10f));
+        rootRow.setBackground(UiComponents.makeBorderedDrawable(ctx, p.surface, p.border, p.style.cardRadiusDp));
 
         rootStatusBanner = new TextView(ctx);
         rootStatusBanner.setTextColor(p.textSecondary);
@@ -209,6 +226,74 @@ public final class DashboardTabView {
             });
         });
         content.addView(profileBar.root);
+
+        // Display Refresh Rate + 1-tap RAM cleanup
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Экран и память"));
+        LinearLayout quickBox = UiComponents.makeSurfaceSection(ctx, p);
+
+        TextView hzTitle = new TextView(ctx);
+        hzTitle.setText("Частота экрана (текущая сессия)");
+        hzTitle.setTextColor(p.textSecondary);
+        hzTitle.setTextSize(12f);
+        hzTitle.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 6));
+        quickBox.addView(hzTitle);
+
+        refreshBar = new UiComponents.SegmentedBar(
+                ctx, p, new String[]{"30 Гц", "60 Гц", "90 Гц", "120 Гц"}, 3, idx -> {
+            userPickedRefresh = true;
+            int targetHz = HZ_OPTIONS[idx];
+            executor.execute(() -> {
+                boolean ok = ThermalStressEngine.setDisplayRefreshRate(RootShell.getInstance(), targetHz);
+                rootScroll.post(() -> Toast.makeText(
+                        ctx,
+                        ok ? "Частота экрана: " + targetHz + " Гц" : "Требуется Root для смены Гц",
+                        Toast.LENGTH_SHORT
+                ).show());
+            });
+        });
+        quickBox.addView(refreshBar.root);
+
+        quickBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+        LinearLayout ramRow = new LinearLayout(ctx);
+        ramRow.setOrientation(LinearLayout.HORIZONTAL);
+        ramRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout ramTextCol = new LinearLayout(ctx);
+        ramTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView ramTitle = new TextView(ctx);
+        ramTitle.setText("Очистка кэша и фоновой RAM");
+        ramTitle.setTextColor(p.textPrimary);
+        ramTitle.setTextSize(14f);
+        ramTextCol.addView(ramTitle);
+
+        ramCleanResultView = new TextView(ctx);
+        ramCleanResultView.setText("drop_caches + закрытие фоновых процессов");
+        ramCleanResultView.setTextColor(p.textSecondary);
+        ramCleanResultView.setTextSize(11f);
+        ramCleanResultView.setTypeface(Typeface.MONOSPACE);
+        ramTextCol.addView(ramCleanResultView);
+
+        LinearLayout.LayoutParams ramTextLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ramTextLp.rightMargin = ThemeTokens.dp(ctx, 8);
+        ramRow.addView(ramTextCol, ramTextLp);
+
+        TextView cleanBtn = UiComponents.makeButton(ctx, p, "Очистить RAM", true, v -> {
+            v.setEnabled(false);
+            ramCleanResultView.setText("Очистка...");
+            executor.execute(() -> {
+                ThermalStressEngine.RamCleanResult res = ThermalStressEngine.clearRam(RootShell.getInstance());
+                rootScroll.post(() -> {
+                    v.setEnabled(true);
+                    ramCleanResultView.setText(res.message);
+                    ramCleanResultView.setTextColor(res.success ? p.ok : p.warn);
+                    Toast.makeText(ctx, res.message, Toast.LENGTH_SHORT).show();
+                });
+            });
+        });
+        ramRow.addView(cleanBtn);
+        quickBox.addView(ramRow);
+        content.addView(quickBox);
 
         // Quick Module Switches
         content.addView(UiComponents.makeSectionTitle(ctx, p, "Быстрые переключатели"));

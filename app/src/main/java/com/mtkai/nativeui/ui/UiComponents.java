@@ -33,9 +33,9 @@ public final class UiComponents {
     public static LinearLayout makeSurfaceSection(Context ctx, ThemeTokens.Palette p) {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = ThemeTokens.dp(ctx, 14);
+        int pad = ThemeTokens.dp(ctx, p.style.sectionPaddingDp);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, 10f));
+        box.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, p.style.cardRadiusDp));
         return box;
     }
 
@@ -68,7 +68,7 @@ public final class UiComponents {
         int hp = ThemeTokens.dp(ctx, 12);
         int vp = ThemeTokens.dp(ctx, 9);
         tv.setPadding(hp, vp, hp, vp);
-        tv.setBackground(makeBorderedDrawable(ctx, warn ? p.accentMuted : p.surfaceElevated, warn ? p.accent : p.border, 8f));
+        tv.setBackground(makeBorderedDrawable(ctx, warn ? p.accentMuted : p.surfaceElevated, warn ? p.accent : p.border, p.style.controlRadiusDp));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = ThemeTokens.dp(ctx, 10);
@@ -87,11 +87,11 @@ public final class UiComponents {
         int vp = ThemeTokens.dp(ctx, 10);
         btn.setPadding(hp, vp, hp, vp);
         if (primary) {
-            btn.setTextColor(0xFF0E1012);
-            btn.setBackground(makeBorderedDrawable(ctx, p.accent, p.accent, 8f));
+            btn.setTextColor(p.accentOnText);
+            btn.setBackground(makeBorderedDrawable(ctx, p.accent, p.accent, p.style.controlRadiusDp));
         } else {
             btn.setTextColor(p.textPrimary);
-            btn.setBackground(makeBorderedDrawable(ctx, p.surfaceElevated, p.border, 8f));
+            btn.setBackground(makeBorderedDrawable(ctx, p.surfaceElevated, p.border, p.style.controlRadiusDp));
         }
         btn.setOnClickListener(onClick);
         return btn;
@@ -169,7 +169,7 @@ public final class UiComponents {
             this.root.setOrientation(LinearLayout.HORIZONTAL);
             int pad = ThemeTokens.dp(ctx, 3);
             this.root.setPadding(pad, pad, pad, pad);
-            this.root.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, 8f));
+            this.root.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, p.style.controlRadiusDp));
             this.buttons = new TextView[labels.length];
 
             for (int i = 0; i < labels.length; i++) {
@@ -179,7 +179,7 @@ public final class UiComponents {
                 btn.setTextSize(12f);
                 btn.setTypeface(Typeface.DEFAULT_BOLD);
                 btn.setGravity(Gravity.CENTER);
-                btn.setMinHeight(ThemeTokens.dp(ctx, 40));
+                btn.setMinHeight(ThemeTokens.dp(ctx, 44));
                 btn.setOnClickListener(v -> {
                     setSelected(idx);
                     if (listener != null) {
@@ -200,11 +200,12 @@ public final class UiComponents {
         }
 
         private void refreshVisuals() {
+            float innerRadius = Math.max(4f, p.style.controlRadiusDp - 2f);
             for (int i = 0; i < buttons.length; i++) {
                 boolean active = (i == selectedIndex);
                 buttons[i].setTextColor(active ? p.accent : p.textSecondary);
                 buttons[i].setBackground(active
-                        ? makeBorderedDrawable(ctx, p.accentMuted, p.accent, 6f)
+                        ? makeBorderedDrawable(ctx, p.accentMuted, p.accent, innerRadius)
                         : null);
             }
         }
@@ -218,9 +219,9 @@ public final class UiComponents {
         public MetricTile(Context ctx, ThemeTokens.Palette p, String label, String initialValue, String initialSub) {
             this.root = new LinearLayout(ctx);
             this.root.setOrientation(LinearLayout.VERTICAL);
-            int pad = ThemeTokens.dp(ctx, 12);
+            int pad = ThemeTokens.dp(ctx, Math.max(10, p.style.sectionPaddingDp - 2));
             this.root.setPadding(pad, pad, pad, pad);
-            this.root.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, 10f));
+            this.root.setBackground(makeBorderedDrawable(ctx, p.surface, p.border, p.style.cardRadiusDp));
 
             TextView lbl = new TextView(ctx);
             lbl.setText(label.toUpperCase());
@@ -306,7 +307,7 @@ public final class UiComponents {
             canvas.drawLine(0f, padTop + plotH * 0.5f, w, padTop + plotH * 0.5f, gridPaint);
             canvas.drawLine(0f, padTop + plotH, w, padTop + plotH, gridPaint);
 
-            canvas.drawText("CPU % (янтарь)   GPU % (зелёный)", ThemeTokens.dpF(getContext(), 4f), ThemeTokens.dpF(getContext(), 12f), textPaint);
+            canvas.drawText("CPU % (акцент)   GPU % (зелёный)", ThemeTokens.dpF(getContext(), 4f), ThemeTokens.dpF(getContext(), 12f), textPaint);
 
             if (count < 2) return;
             drawSeries(canvas, cpuSeries, cpuPaint, w, padTop, plotH);

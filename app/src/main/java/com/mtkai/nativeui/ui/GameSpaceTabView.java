@@ -6,12 +6,14 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -69,6 +71,7 @@ public final class GameSpaceTabView {
             ));
             return;
         }
+        PackageManager pm = ctx.getPackageManager();
         for (GameModels.GameProfile gp : profiles) {
             LinearLayout card = UiComponents.makeSurfaceSection(ctx, p);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -76,12 +79,31 @@ public final class GameSpaceTabView {
             lp.bottomMargin = ThemeTokens.dp(ctx, 8);
             card.setLayoutParams(lp);
 
+            LinearLayout topRow = new LinearLayout(ctx);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            ImageView iconView = new ImageView(ctx);
+            int iconSize = ThemeTokens.dp(ctx, 38);
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+            iLp.rightMargin = ThemeTokens.dp(ctx, 10);
+            try {
+                Drawable d = pm.getApplicationIcon(gp.packageName);
+                iconView.setImageDrawable(d);
+            } catch (Exception ignored) {
+                iconView.setVisibility(View.GONE);
+            }
+            topRow.addView(iconView, iLp);
+
+            LinearLayout textCol = new LinearLayout(ctx);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+
             TextView title = new TextView(ctx);
             title.setText(gp.label);
             title.setTextColor(p.textPrimary);
             title.setTextSize(15f);
             title.setTypeface(Typeface.DEFAULT_BOLD);
-            card.addView(title);
+            textCol.addView(title);
 
             String hz = gp.refreshRateHz > 0 ? (gp.refreshRateHz + " Гц") : "Авто Гц";
             String subText = gp.perfPreset.name()
@@ -95,11 +117,40 @@ public final class GameSpaceTabView {
             sub.setTextColor(p.textSecondary);
             sub.setTextSize(11f);
             sub.setTypeface(Typeface.MONOSPACE);
-            sub.setPadding(0, ThemeTokens.dp(ctx, 4), 0, 0);
-            card.addView(sub);
+            sub.setPadding(0, ThemeTokens.dp(ctx, 3), 0, 0);
+            textCol.addView(sub);
 
-            card.setOnClickListener(v -> showEditProfileDialog(gp));
+            topRow.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(topRow);
+
+            LinearLayout btnRow = new LinearLayout(ctx);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            btnRow.setPadding(0, ThemeTokens.dp(ctx, 10), 0, 0);
+
+            TextView launchBtn = UiComponents.makeButton(ctx, p, "Запустить", true, v -> launchGame(gp.packageName));
+            TextView editBtn = UiComponents.makeButton(ctx, p, "Настроить", false, v -> showEditProfileDialog(gp, false));
+
+            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            b1.rightMargin = ThemeTokens.dp(ctx, 8);
+            btnRow.addView(launchBtn, b1);
+            btnRow.addView(editBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(btnRow);
+
             gamesListContainer.addView(card);
+        }
+    }
+
+    private void launchGame(String packageName) {
+        try {
+            Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launch);
+            } else {
+                Toast.makeText(ctx, "Приложение не найдено", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(ctx, "Не удалось запустить игру", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -195,7 +246,7 @@ public final class GameSpaceTabView {
                 listLayout.setOrientation(LinearLayout.VERTICAL);
                 listScroll.addView(listLayout);
                 dlgBox.addView(listScroll, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 320)));
+                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 340)));
 
                 AlertDialog dialog = new AlertDialog.Builder(ctx)
                         .setTitle("Добавить в Game Space")
@@ -206,21 +257,39 @@ public final class GameSpaceTabView {
                 Runnable render = () -> {
                     listLayout.removeAllViews();
                     List<LauncherFilter.AppEntry> filtered = LauncherFilter.filterAndSort(sorted, search.getText().toString());
-                    for (LauncherFilter.AppEntry app : filtered) {
+                    int maxShow = Math.min(filtered.size(), 80);
+                    for (int idx = 0; idx < maxShow; idx++) {
+                        LauncherFilter.AppEntry app = filtered.get(idx);
+                        LinearLayout row = new LinearLayout(ctx);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
+                        row.setMinimumHeight(ThemeTokens.dp(ctx, 50));
+                        row.setPadding(ThemeTokens.dp(ctx, 4), ThemeTokens.dp(ctx, 6), ThemeTokens.dp(ctx, 4), ThemeTokens.dp(ctx, 6));
+
+                        ImageView icon = new ImageView(ctx);
+                        int iconSz = ThemeTokens.dp(ctx, 32);
+                        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(iconSz, iconSz);
+                        ilp.rightMargin = ThemeTokens.dp(ctx, 10);
+                        try {
+                            icon.setImageDrawable(pm.getApplicationIcon(app.packageName));
+                        } catch (Exception ignored) {
+                        }
+                        row.addView(icon, ilp);
+
                         TextView item = new TextView(ctx);
                         item.setText(app.label + "\n" + app.packageName);
                         item.setTextSize(13f);
-                        item.setMinHeight(ThemeTokens.dp(ctx, 48));
-                        item.setGravity(Gravity.CENTER_VERTICAL);
-                        item.setPadding(ThemeTokens.dp(ctx, 4), ThemeTokens.dp(ctx, 6), ThemeTokens.dp(ctx, 4), ThemeTokens.dp(ctx, 6));
-                        item.setOnClickListener(v -> {
-                            GameModels.GameProfile def = GameModels.GameProfile.defaultFor(app.packageName, app.label);
-                            store.save(def);
+                        row.addView(item, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                        row.setOnClickListener(v -> {
+                            GameModels.GameProfile existing = store.findByPackage(app.packageName);
+                            GameModels.GameProfile draft = existing != null
+                                    ? existing
+                                    : GameModels.GameProfile.defaultFor(app.packageName, app.label);
                             dialog.dismiss();
-                            reloadGames();
-                            showEditProfileDialog(def);
+                            showEditProfileDialog(draft, existing == null);
                         });
-                        listLayout.addView(item);
+                        listLayout.addView(row);
                     }
                 };
                 render.run();
@@ -234,7 +303,7 @@ public final class GameSpaceTabView {
         });
     }
 
-    private void showEditProfileDialog(GameModels.GameProfile gp) {
+    private void showEditProfileDialog(GameModels.GameProfile gp, boolean isNew) {
         ScrollView sv = new ScrollView(ctx);
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -308,7 +377,7 @@ public final class GameSpaceTabView {
         box.addView(cbBypass);
         sv.addView(box);
 
-        new AlertDialog.Builder(ctx)
+        AlertDialog.Builder builder = new AlertDialog.Builder(ctx)
                 .setTitle(gp.label)
                 .setView(sv)
                 .setPositiveButton("Сохранить", (d, w) -> {
@@ -320,12 +389,15 @@ public final class GameSpaceTabView {
                     reloadGames();
                     Toast.makeText(ctx, "Профиль сохранён", Toast.LENGTH_SHORT).show();
                 })
-                .setNeutralButton("Удалить", (d, w) -> {
-                    store.remove(gp.packageName);
-                    reloadGames();
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+                .setNegativeButton("Отмена", null);
+
+        if (!isNew) {
+            builder.setNeutralButton("Удалить", (d, w) -> {
+                store.remove(gp.packageName);
+                reloadGames();
+            });
+        }
+        builder.show();
     }
 
     private CheckBox makeCheck(String text, boolean checked) {

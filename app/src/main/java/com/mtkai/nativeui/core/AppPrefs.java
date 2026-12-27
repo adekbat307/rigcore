@@ -20,7 +20,16 @@ public final class AppPrefs {
     public static final String HUD_STYLE_TWO_LINE = "TWO_LINE";
     public static final String HUD_STYLE_GRAPH = "GRAPH";
 
+    public static final String ISLAND_STYLE_CLASSIC_MATTE = "CLASSIC_MATTE";
+    public static final String ISLAND_STYLE_ACCENT_RING = "ACCENT_RING";
+    public static final String ISLAND_STYLE_MINIMAL_EDGE = "MINIMAL_EDGE";
+
     private static final String KEY_DARK_THEME = "ui_dark_theme";
+    private static final String KEY_THEME_ID = "ui_theme_id";
+    private static final String KEY_SURFACE_STYLE = "ui_surface_style";
+    private static final String KEY_ISLAND_VISUAL_STYLE = "island_visual_style";
+    private static final String KEY_ISLAND_SPLIT_CUTOUT = "island_split_cutout";
+    private static final String KEY_LAUNCHER_CLOCK_SIZE = "launcher_clock_size";
 
     private static final String KEY_ISLAND_ENABLED = "island_enabled";
     private static final String KEY_ISLAND_HYPER_MODE = "island_hyper_mode";
@@ -88,14 +97,72 @@ public final class AppPrefs {
         prefs.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
-    // Theme
+    // Theme & Surface Style
+
+    public String getThemeId() {
+        String id = prefs.getString(KEY_THEME_ID, null);
+        if (id != null && !id.isEmpty()) {
+            return ThemeCatalog.byId(id).id;
+        }
+        return prefs.getBoolean(KEY_DARK_THEME, true)
+                ? ThemeCatalog.ID_OBSIDIAN_AMBER
+                : ThemeCatalog.ID_PAPER_AMBER;
+    }
+
+    public void setThemeId(String themeId) {
+        ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(themeId);
+        prefs.edit()
+                .putString(KEY_THEME_ID, spec.id)
+                .putBoolean(KEY_DARK_THEME, spec.isDark)
+                .apply();
+    }
+
+    public String getSurfaceStyle() {
+        return ThemeCatalog.SurfaceStyle.fromId(prefs.getString(KEY_SURFACE_STYLE, "INSTRUMENT")).name();
+    }
+
+    public void setSurfaceStyle(String style) {
+        prefs.edit().putString(KEY_SURFACE_STYLE, ThemeCatalog.SurfaceStyle.fromId(style).name()).apply();
+    }
 
     public boolean isDarkTheme() {
-        return prefs.getBoolean(KEY_DARK_THEME, true);
+        return ThemeCatalog.byId(getThemeId()).isDark;
     }
 
     public void setDarkTheme(boolean dark) {
-        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply();
+        setThemeId(dark ? ThemeCatalog.ID_OBSIDIAN_AMBER : ThemeCatalog.ID_PAPER_AMBER);
+    }
+
+    public String getIslandVisualStyle() {
+        String s = prefs.getString(KEY_ISLAND_VISUAL_STYLE, ISLAND_STYLE_CLASSIC_MATTE);
+        if (ISLAND_STYLE_ACCENT_RING.equals(s) || ISLAND_STYLE_MINIMAL_EDGE.equals(s)) {
+            return s;
+        }
+        return ISLAND_STYLE_CLASSIC_MATTE;
+    }
+
+    public void setIslandVisualStyle(String style) {
+        String norm = ISLAND_STYLE_CLASSIC_MATTE;
+        if (ISLAND_STYLE_ACCENT_RING.equals(style) || ISLAND_STYLE_MINIMAL_EDGE.equals(style)) {
+            norm = style;
+        }
+        prefs.edit().putString(KEY_ISLAND_VISUAL_STYLE, norm).apply();
+    }
+
+    public boolean isIslandSplitCutout() {
+        return prefs.getBoolean(KEY_ISLAND_SPLIT_CUTOUT, true);
+    }
+
+    public void setIslandSplitCutout(boolean split) {
+        prefs.edit().putBoolean(KEY_ISLAND_SPLIT_CUTOUT, split).apply();
+    }
+
+    public int getLauncherClockSizeIdx() {
+        return clamp(prefs.getInt(KEY_LAUNCHER_CLOCK_SIZE, 1), 0, 2);
+    }
+
+    public void setLauncherClockSizeIdx(int idx) {
+        prefs.edit().putInt(KEY_LAUNCHER_CLOCK_SIZE, clamp(idx, 0, 2)).apply();
     }
 
     // SmartIsland

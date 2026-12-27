@@ -17,6 +17,7 @@ import com.mtkai.nativeui.core.ThemeTokens;
 import com.mtkai.nativeui.hardware.CpuRepository;
 import com.mtkai.nativeui.hardware.GpuRepository;
 import com.mtkai.nativeui.hardware.HardwareModels;
+import com.mtkai.nativeui.hardware.ThermalStressEngine;
 import com.mtkai.nativeui.hardware.ZramRepository;
 
 import java.util.List;
@@ -24,6 +25,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 
 public final class HardwareTabView {
+
+    private static final int STRESS_DURATION_SEC = 30;
 
     private final Context ctx;
     private final ThemeTokens.Palette p;
@@ -35,7 +38,14 @@ public final class HardwareTabView {
 
     private final LinearLayout root;
     private final LinearLayout subContainer;
-    private int activeSubTab = 0; // 0=CPU, 1=GPU, 2=ZRAM
+    private int activeSubTab = 0; // 0=CPU, 1=GPU, 2=ZRAM, 3=Термо
+
+    private volatile HardwareModels.TelemetrySnapshot latestSnapshot;
+    private ThermalStressEngine.StressSession activeStressSession;
+    private TextView stressLiveView;
+    private TextView stressActionBtn;
+    private TextView thermoPowerView;
+    private boolean bindingBypassSwitch = false;
 
     public HardwareTabView(Context ctx, ThemeTokens.Palette palette, ExecutorService executor) {
         this.ctx = ctx;
@@ -54,7 +64,7 @@ public final class HardwareTabView {
         int pad = ThemeTokens.dp(ctx, 16);
         headerPad.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 8));
         UiComponents.SegmentedBar subBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"CPU", "GPU", "ZRAM"}, 0, idx -> {
+                ctx, p, new String[]{"CPU", "GPU", "ZRAM", "Термо"}, 0, idx -> {
             activeSubTab = idx;
             reloadActiveSubTab();
         });
@@ -75,12 +85,30 @@ public final class HardwareTabView {
         return root;
     }
 
+    public void updateTelemetry(HardwareModels.TelemetrySnapshot snap) {
+        this.latestSnapshot = snap;
+        if (activeSubTab == 3 && thermoPowerView != null && snap != null) {
+            renderPowerLine(thermoPowerView, snap.battery);
+        }
+    }
+
+    public void cleanup() {
+        if (activeStressSession != null) {
+            activeStressSession.cancel();
+            activeStressSession = null;
+        }
+    }
+
     public void reloadActiveSubTab() {
         subContainer.removeAllViews();
+        thermoPowerView = null;
+        stressLiveView = null;
+        stressActionBtn = null;
+
         if (!RootShell.getInstance().peekRootAvailable()) {
             subContainer.addView(UiComponents.makeNoticeBanner(
                     ctx, p,
-                    "Нет Root-доступа. Для управления CPU, GPU и ZRAM активируйте temp root и нажмите «Перепроверить» во вкладке «Обзор».",
+                    "Нет Root-доступа. Для управления CPU, GPU, ZRAM и датчиками активируйте temp root и нажмите «Перепроверить» во вкладке «Обзор».",
                     true
             ));
             return;
@@ -96,8 +124,10 @@ public final class HardwareTabView {
             loadCpuTab();
         } else if (tab == 1) {
             loadGpuTab();
-        } else {
+        } else if (tab == 2) {
             loadZramTab();
+        } else {
+            loadThermalTab();
         }
     }
 
@@ -319,9 +349,56 @@ public final class HardwareTabView {
                     ctrl.addView(autoBtn, alp);
 
                     subContainer.addView(ctrl);
+                } else if (st.backend == HardwareModels.GpuBackend.DEVFREQ && !st.devfreqAvailHz.isEmpty()) {
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Управление частотой Devfreq"));
+                    LinearLayout ctrl = UiComponents.makeSurfaceSection(ctx, p);
+                    LinearLayout row = new LinearLayout(ctx);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    TextView minBtn = UiComponents.makeButton(ctx, p, "Min " + st.minFreqMhz + " MHz", false,
+                            v -> showDevfreqPicker(st, true));
+                    TextView maxBtn = UiComponents.makeButton(ctx, p, "Max " + st.maxFreqMhz + " MHz", false,
+                            v -> showDevfreqPicker(st, false));
+                    LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    lp1.rightMargin = ThemeTokens.dp(ctx, 8);
+                    row.addView(minBtn, lp1);
+                    row.addView(maxBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    ctrl.addView(row);
+                    subContainer.addView(ctrl);
                 }
             });
         });
+    }
+
+    private void showDevfreqPicker(HardwareModels.GpuStatus st, boolean pickMin) {
+        List<Long> freqs = st.devfreqAvailHz;
+        String[] labels = new String[freqs.size()];
+        for (int i = 0; i < freqs.size(); i++) {
+            long hz = freqs.get(i);
+            long mhz = hz > 10_000_000L ? Math.round(hz / 1_000_000.0) : Math.round(hz / 1000.0);
+            labels[i] = mhz + " MHz";
+        }
+        new AlertDialog.Builder(ctx)
+                .setTitle(pickMin ? "Min частота GPU (devfreq)" : "Max частота GPU (devfreq)")
+                .setItems(labels, (d, which) -> {
+                    long chosen = freqs.get(which);
+                    long curMin = freqs.get(0);
+                    long curMax = freqs.get(freqs.size() - 1);
+                    for (long f : freqs) {
+                        long mhz = f > 10_000_000L ? Math.round(f / 1_000_000.0) : Math.round(f / 1000.0);
+                        if (Math.abs(mhz - st.minFreqMhz) <= 2) curMin = f;
+                        if (Math.abs(mhz - st.maxFreqMhz) <= 2) curMax = f;
+                    }
+                    long newMin = pickMin ? Math.min(chosen, curMax) : Math.min(curMin, chosen);
+                    long newMax = pickMin ? Math.max(chosen, curMax) : Math.max(curMin, chosen);
+                    executor.execute(() -> {
+                        boolean ok = gpuRepo.setDevfreqBounds(st.devfreqPath, newMin, newMax);
+                        root.post(() -> {
+                            Toast.makeText(ctx, ok ? "Частота GPU применена" : "Ошибка записи devfreq", Toast.LENGTH_SHORT).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                })
+                .show();
     }
 
     private void showGpuOppPicker(List<HardwareModels.GpuOppEntry> table, boolean fixedMode) {
@@ -381,7 +458,6 @@ public final class HardwareTabView {
                 infoBox.addView(sub);
                 subContainer.addView(infoBox);
 
-                // Instant swappiness card (no swapoff needed)
                 subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Swappiness (мгновенно, без swapoff)"));
                 LinearLayout swapBox = UiComponents.makeSurfaceSection(ctx, p);
                 TextView swapLabel = new TextView(ctx);
@@ -409,7 +485,6 @@ public final class HardwareTabView {
                 swapBox.addView(swapSeek);
                 subContainer.addView(swapBox);
 
-                // Resize & algorithm card with OOM guard
                 subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Размер и алгоритм (с OOM-защитой)"));
                 LinearLayout cfgBox = UiComponents.makeSurfaceSection(ctx, p);
                 final long[] selectedBytes = {st.diskSizeBytes};
@@ -468,5 +543,215 @@ public final class HardwareTabView {
                 subContainer.addView(cfgBox);
             });
         });
+    }
+
+    private void loadThermalTab() {
+        executor.execute(() -> {
+            RootShell shell = RootShell.getInstance();
+            List<ThermalStressEngine.ThermalZone> zones = ThermalStressEngine.readAllThermalZones(shell);
+            boolean bypassActive = ThermalStressEngine.readBypassChargingActive(shell);
+            root.post(() -> {
+                if (activeSubTab != 3) return;
+                subContainer.removeAllViews();
+
+                // 1. Power & Manual Bypass Charging card
+                LinearLayout powerBox = UiComponents.makeSurfaceSection(ctx, p);
+                TextView pTitle = new TextView(ctx);
+                pTitle.setText("ПИТАНИЕ И ОБХОДНАЯ ЗАРЯДКА");
+                pTitle.setTextColor(p.textMuted);
+                pTitle.setTextSize(10f);
+                pTitle.setLetterSpacing(0.08f);
+                powerBox.addView(pTitle);
+
+                thermoPowerView = new TextView(ctx);
+                thermoPowerView.setTextColor(p.textPrimary);
+                thermoPowerView.setTextSize(13f);
+                thermoPowerView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                thermoPowerView.setPadding(0, ThemeTokens.dp(ctx, 6), 0, ThemeTokens.dp(ctx, 8));
+                if (latestSnapshot != null) {
+                    renderPowerLine(thermoPowerView, latestSnapshot.battery);
+                } else {
+                    thermoPowerView.setText("Чтение питания...");
+                }
+                powerBox.addView(thermoPowerView);
+                powerBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                UiComponents.SwitchRow bypassRow = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "Обходная зарядка (Bypass)",
+                        "Питание от кабеля без нагрева АКБ (от 20% заряда, input_suspend)",
+                        bypassActive
+                );
+                bypassRow.toggle.setOnCheckedChangeListener((btn, checked) -> {
+                    if (bindingBypassSwitch) return;
+                    HardwareModels.BatteryThermalStatus bat = latestSnapshot != null ? latestSnapshot.battery : null;
+                    executor.execute(() -> {
+                        ThermalStressEngine.BypassResult res = ThermalStressEngine.setManualBypassCharging(
+                                RootShell.getInstance(), checked, bat
+                        );
+                        root.post(() -> {
+                            bindingBypassSwitch = true;
+                            btn.setChecked(res.active);
+                            bindingBypassSwitch = false;
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                        });
+                    });
+                });
+                powerBox.addView(bypassRow.root);
+                subContainer.addView(powerBox);
+
+                // 2. CPU Stress / Throttling Test (30s)
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Стресс-тест CPU и троттлинг"));
+                LinearLayout stressBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                stressLiveView = new TextView(ctx);
+                stressLiveView.setTextColor(p.textSecondary);
+                stressLiveView.setTextSize(12f);
+                stressLiveView.setTypeface(Typeface.MONOSPACE);
+                stressLiveView.setText("30-секундная многопоточная нагрузка CPU с замером падения частоты и пика температуры.");
+                stressLiveView.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 10));
+                stressBox.addView(stressLiveView);
+
+                boolean runningNow = activeStressSession != null && activeStressSession.isRunning();
+                stressActionBtn = UiComponents.makeButton(
+                        ctx, p,
+                        runningNow ? "Остановить стресс-тест" : "Запустить стресс-тест (30 с)",
+                        !runningNow,
+                        v -> toggleStressTest()
+                );
+                stressBox.addView(stressActionBtn);
+                subContainer.addView(stressBox);
+
+                // 3. Live thermal sensors sorted hottest first
+                LinearLayout zHeader = new LinearLayout(ctx);
+                zHeader.setOrientation(LinearLayout.HORIZONTAL);
+                zHeader.setGravity(Gravity.CENTER_VERTICAL);
+                zHeader.setPadding(0, ThemeTokens.dp(ctx, 14), 0, ThemeTokens.dp(ctx, 6));
+
+                TextView zTitle = new TextView(ctx);
+                zTitle.setText("ДАТЧИКИ ТЕМПЕРАТУРЫ (" + zones.size() + ")");
+                zTitle.setTextColor(p.textMuted);
+                zTitle.setTextSize(11f);
+                zTitle.setLetterSpacing(0.08f);
+                zTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                zHeader.addView(zTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView refreshBtn = UiComponents.makeButton(ctx, p, "Обновить", false, v -> reloadActiveSubTab());
+                zHeader.addView(refreshBtn);
+                subContainer.addView(zHeader);
+
+                LinearLayout listBox = UiComponents.makeSurfaceSection(ctx, p);
+                if (zones.isEmpty()) {
+                    TextView empty = new TextView(ctx);
+                    empty.setText("Датчики thermal_zone не прочитаны.");
+                    empty.setTextColor(p.textSecondary);
+                    listBox.addView(empty);
+                } else {
+                    int maxShow = Math.min(24, zones.size());
+                    for (int i = 0; i < maxShow; i++) {
+                        ThermalStressEngine.ThermalZone z = zones.get(i);
+                        LinearLayout row = new LinearLayout(ctx);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
+                        row.setPadding(0, ThemeTokens.dp(ctx, 5), 0, ThemeTokens.dp(ctx, 5));
+
+                        TextView nameTv = new TextView(ctx);
+                        nameTv.setText(z.name);
+                        nameTv.setTextColor(p.textPrimary);
+                        nameTv.setTextSize(12f);
+                        nameTv.setTypeface(Typeface.MONOSPACE);
+                        row.addView(nameTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                        TextView valTv = new TextView(ctx);
+                        valTv.setText(String.format(Locale.US, "%.1f°C", z.tempC));
+                        valTv.setTextSize(13f);
+                        valTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                        valTv.setTextColor(z.tempC >= 75f ? p.danger : (z.tempC >= 55f ? p.warn : p.ok));
+                        row.addView(valTv);
+
+                        listBox.addView(row);
+                        if (i < maxShow - 1) {
+                            View div = new View(ctx);
+                            div.setBackgroundColor(p.border);
+                            listBox.addView(div, new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ThemeTokens.dp(ctx, 1))));
+                        }
+                    }
+                }
+                subContainer.addView(listBox);
+            });
+        });
+    }
+
+    private void renderPowerLine(TextView tv, HardwareModels.BatteryThermalStatus bat) {
+        if (bat == null) return;
+        String src = bat.pluggedIn ? (bat.charging ? "Зарядка" : "От сети / Bypass") : "От батареи";
+        tv.setText(String.format(
+                Locale.US,
+                "%d%% · %.1f°C · %.2f В · %+d mA · %+.1f Вт\nСтатус: %s",
+                bat.levelPct, bat.batteryTempC, bat.voltageV, bat.currentMa, bat.watts, src
+        ));
+    }
+
+    private void toggleStressTest() {
+        if (activeStressSession != null && activeStressSession.isRunning()) {
+            activeStressSession.cancel();
+            activeStressSession = null;
+            if (stressActionBtn != null) {
+                stressActionBtn.setText("Запустить стресс-тест (30 с)");
+            }
+            return;
+        }
+        int threads = Math.max(4, Math.min(8, Runtime.getRuntime().availableProcessors()));
+        if (stressActionBtn != null) {
+            stressActionBtn.setText("Остановить стресс-тест");
+        }
+        if (stressLiveView != null) {
+            stressLiveView.setTextColor(p.accent);
+            stressLiveView.setText("Запуск " + threads + " потоков CPU...");
+        }
+        activeStressSession = ThermalStressEngine.startCpuStress(
+                RootShell.getInstance(),
+                STRESS_DURATION_SEC,
+                threads,
+                new ThermalStressEngine.StressListener() {
+                    @Override
+                    public void onSample(ThermalStressEngine.StressSample sample, ThermalStressEngine.StressSummary running) {
+                        root.post(() -> {
+                            if (stressLiveView != null) {
+                                stressLiveView.setTextColor(running.throttleDropPct >= 20 ? p.danger : p.accent);
+                                stressLiveView.setText(String.format(
+                                        Locale.US,
+                                        "Прогресс: %d / %d с\nЧастота: %d MHz (старт %d · мин %d)\nCPU: %.1f°C (пик %.1f°C) · Троттлинг: %d%%",
+                                        sample.elapsedSec, STRESS_DURATION_SEC,
+                                        sample.peakCpuMhz, running.initialMhz, running.minMhz,
+                                        sample.cpuTempC, running.peakTempC, running.throttleDropPct
+                                ));
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onComplete(ThermalStressEngine.StressSummary sum, boolean cancelled) {
+                        root.post(() -> {
+                            activeStressSession = null;
+                            if (stressActionBtn != null) {
+                                stressActionBtn.setText("Запустить стресс-тест (30 с)");
+                            }
+                            if (stressLiveView != null) {
+                                stressLiveView.setTextColor(sum.throttleDropPct >= 20 ? p.danger : (sum.throttleDropPct >= 8 ? p.warn : p.ok));
+                                stressLiveView.setText(String.format(
+                                        Locale.US,
+                                        "%s: %s\nСтарт %d MHz -> Удержание %d MHz (падение %d%%)\nТемп CPU: %.1f°C -> пик %.1f°C (%d замеров)",
+                                        cancelled ? "Остановлено" : "Итог теста",
+                                        sum.verdict,
+                                        sum.initialMhz, sum.sustainedMhz, sum.throttleDropPct,
+                                        sum.startTempC, sum.peakTempC, sum.sampleCount
+                                ));
+                            }
+                        });
+                    }
+                }
+        );
     }
 }

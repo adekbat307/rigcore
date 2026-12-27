@@ -3,7 +3,9 @@ package com.mtkai.nativeui.gamespace;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -76,7 +78,14 @@ public final class GameProfileStore {
             if (parent != null && !parent.exists()) {
                 parent.mkdirs();
             }
-            Files.write(storageFile.toPath(), serialize(list).getBytes(StandardCharsets.UTF_8));
+            File tmp = new File(storageFile.getParentFile(), storageFile.getName() + ".tmp");
+            Files.write(tmp.toPath(), serialize(list).getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(tmp.toPath(), storageFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp.toPath(), storageFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException ignored) {
         }
     }
@@ -237,7 +246,23 @@ public final class GameProfileStore {
     }
 
     private static String escape(String v) {
-        return v.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+        StringBuilder sb = new StringBuilder(v.length());
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '"': sb.append("\\\""); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c >= 0x20) {
+                        sb.append(c);
+                    }
+                    break;
+            }
+        }
+        return sb.toString();
     }
 
     private static int parseInt(String s, int def) {

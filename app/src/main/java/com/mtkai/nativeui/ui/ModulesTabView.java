@@ -2,7 +2,11 @@ package com.mtkai.nativeui.ui;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Typeface;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -14,11 +18,17 @@ import com.mtkai.nativeui.core.AppPrefs;
 import com.mtkai.nativeui.core.CoreForegroundService;
 import com.mtkai.nativeui.core.PermissionHelper;
 import com.mtkai.nativeui.core.RootShell;
+import com.mtkai.nativeui.core.ThemeCatalog;
 import com.mtkai.nativeui.core.ThemeTokens;
 import com.mtkai.nativeui.gamespace.ExtremeAccessibilityService;
 import com.mtkai.nativeui.island.SmartIslandOverlayController;
+import com.mtkai.nativeui.launcher.LauncherFilter;
 import com.mtkai.nativeui.launcher.MinimalLauncherActivity;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 
 public final class ModulesTabView {
@@ -36,6 +46,8 @@ public final class ModulesTabView {
     private final ScrollView rootScroll;
     private LinearLayout permListBox;
     private TextView launcherStatusView;
+    private TextView islandDiagBanner;
+    private TextView blockedAppsBtn;
     private boolean bindingIslandSwitch = false;
 
     public ModulesTabView(
@@ -76,6 +88,18 @@ public final class ModulesTabView {
             int pins = prefs.getLauncherPinnedPackages().size();
             launcherStatusView.setText((enabled ? "Компонент HOME включён" : "Выключен по умолчанию") + " · Закреплено: " + pins + "/8");
         }
+        if (islandDiagBanner != null) {
+            ExtremeAccessibilityService acc = ExtremeAccessibilityService.getInstance();
+            SmartIslandOverlayController ctrl = acc != null ? acc.getIslandController() : null;
+            String diag = ctrl != null
+                    ? ("Статус острова: " + ctrl.getLiveDiagnosticStatus())
+                    : "Статус острова: служба спецвозможностей не подключена";
+            islandDiagBanner.setText(diag);
+        }
+        if (blockedAppsBtn != null) {
+            int cnt = prefs.getIslandBlockedNotifPackages().size();
+            blockedAppsBtn.setText("Фильтр приложений уведомлений (скрыто: " + cnt + ")");
+        }
     }
 
     private void buildContent() {
@@ -84,9 +108,56 @@ public final class ModulesTabView {
         int pad = ThemeTokens.dp(ctx, 16);
         content.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 24));
 
-        // 1. SmartIsland section
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "SmartIsland и HyperIsland"));
+        // 1. Themes & UI Surface Style
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Темы и стиль интерфейса"));
+        LinearLayout themeBox = UiComponents.makeSurfaceSection(ctx, p);
+
+        String activeThemeId = prefs.getThemeId();
+        List<ThemeCatalog.ThemeSpec> themes = ThemeCatalog.allThemes();
+        for (int i = 0; i < themes.size(); i++) {
+            ThemeCatalog.ThemeSpec spec = themes.get(i);
+            boolean active = spec.id.equals(activeThemeId);
+            themeBox.addView(buildThemeRow(spec, active));
+            if (i < themes.size() - 1) {
+                View spacer = new View(ctx);
+                themeBox.addView(spacer, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, ThemeTokens.dp(ctx, 6)));
+            }
+        }
+
+        themeBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+        TextView styleLbl = new TextView(ctx);
+        styleLbl.setText("Геометрия и стиль поверхностей");
+        styleLbl.setTextColor(p.textSecondary);
+        styleLbl.setTextSize(12f);
+        styleLbl.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 6));
+        themeBox.addView(styleLbl);
+
+        ThemeCatalog.SurfaceStyle curStyle = ThemeCatalog.SurfaceStyle.fromId(prefs.getSurfaceStyle());
+        ThemeCatalog.SurfaceStyle[] allStyles = ThemeCatalog.SurfaceStyle.values();
+        String[] styleNames = new String[allStyles.length];
+        for (int i = 0; i < allStyles.length; i++) {
+            styleNames[i] = allStyles[i].displayName;
+        }
+        UiComponents.SegmentedBar surfaceBar = new UiComponents.SegmentedBar(
+                ctx, p, styleNames, curStyle.ordinal(), idx -> {
+            String target = allStyles[idx].name();
+            if (!target.equals(prefs.getSurfaceStyle())) {
+                prefs.setSurfaceStyle(target);
+                reloadIsland();
+                CoreForegroundService.syncService(ctx);
+                if (themeCallback != null) themeCallback.onThemeChanged();
+            }
+        });
+        themeBox.addView(surfaceBar.root);
+        content.addView(themeBox);
+
+        // 2. SmartIsland / HyperIsland v2.1 section
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "SmartIsland 2.1 и HyperIsland"));
         LinearLayout islandBox = UiComponents.makeSurfaceSection(ctx, p);
+
+        islandDiagBanner = UiComponents.makeNoticeBanner(ctx, p, "Статус острова: ожидание...", false);
+        islandBox.addView(islandDiagBanner);
 
         UiComponents.SwitchRow islandSw = UiComponents.makeSwitchRow(
                 ctx, p, "Включить SmartIsland", "Оборачивает вырез камеры (TYPE_ACCESSIBILITY_OVERLAY)", prefs.isIslandEnabled());
@@ -101,8 +172,25 @@ public final class ModulesTabView {
             }
             prefs.setIslandEnabled(checked);
             reloadIsland();
+            rootScroll.postDelayed(this::refreshPermissions, 250L);
         });
         islandBox.addView(islandSw.root);
+
+        TextView testBtn = UiComponents.makeButton(ctx, p, "Тест острова (проверить вырез)", true, v -> {
+            ExtremeAccessibilityService acc = ExtremeAccessibilityService.getInstance();
+            SmartIslandOverlayController ctrl = acc != null ? acc.getIslandController() : null;
+            if (ctrl == null || !prefs.isIslandEnabled()) {
+                Toast.makeText(ctx, "Сначала включите SmartIsland и спецвозможности", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ctrl.postTestBanner();
+            rootScroll.postDelayed(this::refreshPermissions, 200L);
+        });
+        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        testLp.topMargin = ThemeTokens.dp(ctx, 6);
+        islandBox.addView(testBtn, testLp);
+
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
         TextView hyperTitle = new TextView(ctx);
@@ -125,14 +213,42 @@ public final class ModulesTabView {
             }
         });
         islandBox.addView(hyperBar.root);
+
+        TextView visTitle = new TextView(ctx);
+        visTitle.setText("Стиль пилюли SmartIsland");
+        visTitle.setTextColor(p.textSecondary);
+        visTitle.setTextSize(12f);
+        visTitle.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 6));
+        islandBox.addView(visTitle);
+
+        String curVis = prefs.getIslandVisualStyle();
+        int visIdx = AppPrefs.ISLAND_STYLE_ACCENT_RING.equals(curVis) ? 1
+                : (AppPrefs.ISLAND_STYLE_MINIMAL_EDGE.equals(curVis) ? 2 : 0);
+        UiComponents.SegmentedBar visBar = new UiComponents.SegmentedBar(
+                ctx, p, new String[]{"Матовый", "Акцент", "Чистый OLED"}, visIdx, idx -> {
+            String style = idx == 1 ? AppPrefs.ISLAND_STYLE_ACCENT_RING
+                    : (idx == 2 ? AppPrefs.ISLAND_STYLE_MINIMAL_EDGE : AppPrefs.ISLAND_STYLE_CLASSIC_MATTE);
+            prefs.setIslandVisualStyle(style);
+            reloadIsland();
+        });
+        islandBox.addView(visBar.root);
+
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
-        addIslandToggle(islandBox, "Медиа-плеер и обложка", prefs.isIslandMediaEnabled(), v -> prefs.setIslandMediaEnabled(v));
-        addIslandToggle(islandBox, "Уведомления (с дедупликацией HyperOS)", prefs.isIslandNotifEnabled(), v -> prefs.setIslandNotifEnabled(v));
-        addIslandToggle(islandBox, "Зарядка (Вт) и Bluetooth", prefs.isIslandChargingEnabled(), v -> prefs.setIslandChargingEnabled(v));
-        addIslandToggle(islandBox, "Скрывать на экране блокировки", prefs.isIslandHideLockscreen(), v -> prefs.setIslandHideLockscreen(v));
-        addIslandToggle(islandBox, "Скрывать в ландшафте / играх", prefs.isIslandHideLandscape(), v -> prefs.setIslandHideLandscape(v));
-        addIslandToggle(islandBox, "Показывать пилюлю в простое", prefs.isIslandShowIdle(), v -> prefs.setIslandShowIdle(v));
+        addIslandToggle(islandBox, "Сплит вокруг камеры (левое + правое крыло)", prefs.isIslandSplitCutout(), prefs::setIslandSplitCutout);
+        addIslandToggle(islandBox, "Медиа-плеер, обложка и эквалайзер", prefs.isIslandMediaEnabled(), prefs::setIslandMediaEnabled);
+        addIslandToggle(islandBox, "Уведомления (с дедупликацией HyperOS)", prefs.isIslandNotifEnabled(), prefs::setIslandNotifEnabled);
+        addIslandToggle(islandBox, "Таймер и секундомер", prefs.isIslandTimerEnabled(), prefs::setIslandTimerEnabled);
+        addIslandToggle(islandBox, "Зарядка (Вт) и Bluetooth", prefs.isIslandChargingEnabled(), prefs::setIslandChargingEnabled);
+        addIslandToggle(islandBox, "Скрывать на экране блокировки", prefs.isIslandHideLockscreen(), prefs::setIslandHideLockscreen);
+        addIslandToggle(islandBox, "Скрывать в ландшафте / играх", prefs.isIslandHideLandscape(), prefs::setIslandHideLandscape);
+        addIslandToggle(islandBox, "Показывать пилюлю в простое", prefs.isIslandShowIdle(), prefs::setIslandShowIdle);
+
+        blockedAppsBtn = UiComponents.makeButton(ctx, p, "Фильтр приложений уведомлений", false, v -> openBlockedNotifDialog());
+        LinearLayout.LayoutParams blkLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        blkLp.topMargin = ThemeTokens.dp(ctx, 8);
+        islandBox.addView(blockedAppsBtn, blkLp);
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
         TextView timerLbl = new TextView(ctx);
@@ -152,17 +268,29 @@ public final class ModulesTabView {
         islandBox.addView(timerRow);
 
         islandBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+        addSliderRow(islandBox, "Смещение X (px)", -60, 60, prefs.getIslandOffsetX(), v -> {
+            prefs.setIslandOffsetX(v);
+            reloadIsland();
+        });
         addSliderRow(islandBox, "Смещение Y (px)", -40, 80, prefs.getIslandOffsetY(), v -> {
             prefs.setIslandOffsetY(v);
             reloadIsland();
         });
-        addSliderRow(islandBox, "Ширина пилюли (dp)", 100, 240, prefs.getIslandWidthDp(), v -> {
+        addSliderRow(islandBox, "Ширина пилюли (dp)", 100, 280, prefs.getIslandWidthDp(), v -> {
             prefs.setIslandWidthDp(v);
+            reloadIsland();
+        });
+        addSliderRow(islandBox, "Высота пилюли (dp)", 24, 56, prefs.getIslandHeightDp(), v -> {
+            prefs.setIslandHeightDp(v);
+            reloadIsland();
+        });
+        addSliderRow(islandBox, "Скругление (dp)", 8, 28, prefs.getIslandCornerRadiusDp(), v -> {
+            prefs.setIslandCornerRadiusDp(v);
             reloadIsland();
         });
         content.addView(islandBox);
 
-        // 2. HUD Overlay section
+        // 3. HUD Overlay section
         content.addView(UiComponents.makeSectionTitle(ctx, p, "Оверлей FPS и температуры (HUD)"));
         LinearLayout hudBox = UiComponents.makeSurfaceSection(ctx, p);
 
@@ -174,17 +302,52 @@ public final class ModulesTabView {
             CoreForegroundService.syncService(ctx);
         });
         hudBox.addView(hudStyleBar.root);
+
+        TextView hudTextLbl = new TextView(ctx);
+        hudTextLbl.setText("Размер шрифта HUD");
+        hudTextLbl.setTextColor(p.textSecondary);
+        hudTextLbl.setTextSize(12f);
+        hudTextLbl.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 4));
+        hudBox.addView(hudTextLbl);
+
+        UiComponents.SegmentedBar hudSizeBar = new UiComponents.SegmentedBar(
+                ctx, p, new String[]{"S", "M", "L"}, prefs.getHudTextSizeIdx(), idx -> {
+            prefs.setHudTextSizeIdx(idx);
+            CoreForegroundService.syncService(ctx);
+        });
+        hudBox.addView(hudSizeBar.root);
+
+        TextView hudIntLbl = new TextView(ctx);
+        hudIntLbl.setText("Интервал опроса HUD");
+        hudIntLbl.setTextColor(p.textSecondary);
+        hudIntLbl.setTextSize(12f);
+        hudIntLbl.setPadding(0, ThemeTokens.dp(ctx, 10), 0, ThemeTokens.dp(ctx, 4));
+        hudBox.addView(hudIntLbl);
+
+        int curMs = prefs.getHudIntervalMs();
+        int intIdx = curMs <= 650 ? 0 : (curMs >= 1600 ? 2 : 1);
+        int[] intervals = {500, 1000, 2000};
+        UiComponents.SegmentedBar hudIntBar = new UiComponents.SegmentedBar(
+                ctx, p, new String[]{"500 мс", "1000 мс", "2000 мс"}, intIdx, idx -> {
+            prefs.setHudIntervalMs(intervals[idx]);
+            CoreForegroundService.syncService(ctx);
+        });
+        hudBox.addView(hudIntBar.root);
+
         hudBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
-        addHudToggle(hudBox, "FPS (ядерный FPSGO)", prefs.isHudMetricFps(), v -> prefs.setHudMetricFps(v));
-        addHudToggle(hudBox, "Температура батареи (°C)", prefs.isHudMetricBatteryTemp(), v -> prefs.setHudMetricBatteryTemp(v));
-        addHudToggle(hudBox, "Температура CPU / SoC (°C)", prefs.isHudMetricCpuTemp(), v -> prefs.setHudMetricCpuTemp(v));
-        addHudToggle(hudBox, "Мощность (Вт)", prefs.isHudMetricPowerMw(), v -> prefs.setHudMetricPowerMw(v));
-        addHudToggle(hudBox, "Частота CPU (MHz)", prefs.isHudMetricCpuFreq(), v -> prefs.setHudMetricCpuFreq(v));
-        addHudToggle(hudBox, "Частота GPU (MHz)", prefs.isHudMetricGpuFreq(), v -> prefs.setHudMetricGpuFreq(v));
-        addHudToggle(hudBox, "Частота экрана (Hz)", prefs.isHudMetricRefreshHz(), v -> prefs.setHudMetricRefreshHz(v));
-        addHudToggle(hudBox, "Свободная ОЗУ (ГБ)", prefs.isHudMetricRam(), v -> prefs.setHudMetricRam(v));
-        addHudToggle(hudBox, "Сквозные касания (не мешает в играх)", prefs.isHudPassthrough(), v -> prefs.setHudPassthrough(v));
+        addHudToggle(hudBox, "FPS (ядерный FPSGO)", prefs.isHudMetricFps(), prefs::setHudMetricFps);
+        addHudToggle(hudBox, "Температура батареи (°C)", prefs.isHudMetricBatteryTemp(), prefs::setHudMetricBatteryTemp);
+        addHudToggle(hudBox, "Температура CPU / SoC (°C)", prefs.isHudMetricCpuTemp(), prefs::setHudMetricCpuTemp);
+        addHudToggle(hudBox, "Мощность (Вт)", prefs.isHudMetricPowerMw(), prefs::setHudMetricPowerMw);
+        addHudToggle(hudBox, "Ток батареи (mA)", prefs.isHudMetricChargeMa(), prefs::setHudMetricChargeMa);
+        addHudToggle(hudBox, "Частота CPU (MHz)", prefs.isHudMetricCpuFreq(), prefs::setHudMetricCpuFreq);
+        addHudToggle(hudBox, "Загрузка CPU (%)", prefs.isHudMetricCpuLoad(), prefs::setHudMetricCpuLoad);
+        addHudToggle(hudBox, "Частота GPU (MHz)", prefs.isHudMetricGpuFreq(), prefs::setHudMetricGpuFreq);
+        addHudToggle(hudBox, "Загрузка GPU (%)", prefs.isHudMetricGpuLoad(), prefs::setHudMetricGpuLoad);
+        addHudToggle(hudBox, "Частота экрана (Hz)", prefs.isHudMetricRefreshHz(), prefs::setHudMetricRefreshHz);
+        addHudToggle(hudBox, "Свободная ОЗУ (ГБ)", prefs.isHudMetricRam(), prefs::setHudMetricRam);
+        addHudToggle(hudBox, "Сквозные касания (не мешает в играх)", prefs.isHudPassthrough(), prefs::setHudPassthrough);
 
         addSliderRow(hudBox, "Непрозрачность (%)", 40, 100, prefs.getHudAlphaPct(), v -> {
             prefs.setHudAlphaPct(v);
@@ -205,7 +368,7 @@ public final class ModulesTabView {
         hudBox.addView(resetPos, rlp);
         content.addView(hudBox);
 
-        // 3. Minimal Launcher section
+        // 4. Minimal Launcher section
         content.addView(UiComponents.makeSectionTitle(ctx, p, "Minimal Launcher"));
         LinearLayout lnBox = UiComponents.makeSurfaceSection(ctx, p);
         boolean launcherOn = MinimalLauncherActivity.isLauncherEnabled(ctx);
@@ -228,6 +391,20 @@ public final class ModulesTabView {
         telSw.toggle.setOnCheckedChangeListener((b, checked) -> prefs.setLauncherShowTelemetry(checked));
         lnBox.addView(telSw.root);
 
+        TextView clkLbl = new TextView(ctx);
+        clkLbl.setText("Размер часов");
+        clkLbl.setTextColor(p.textSecondary);
+        clkLbl.setTextSize(12f);
+        clkLbl.setPadding(0, ThemeTokens.dp(ctx, 8), 0, ThemeTokens.dp(ctx, 4));
+        lnBox.addView(clkLbl);
+
+        UiComponents.SegmentedBar clkBar = new UiComponents.SegmentedBar(
+                ctx, p, new String[]{"Компакт (S)", "Стандарт (M)", "Крупно (L)"},
+                prefs.getLauncherClockSizeIdx(),
+                prefs::setLauncherClockSizeIdx
+        );
+        lnBox.addView(clkBar.root);
+
         addSliderRow(lnBox, "Затемнение обоев (%)", 0, 95, prefs.getLauncherDimPct(), prefs::setLauncherDimPct);
 
         TextView pickHome = UiComponents.makeButton(ctx, p, "Выбрать лаунчером по умолчанию", false, v -> {
@@ -243,8 +420,8 @@ public final class ModulesTabView {
         lnBox.addView(pickHome, phLp);
         content.addView(lnBox);
 
-        // 4. Permissions & Theme
-        content.addView(UiComponents.makeSectionTitle(ctx, p, "Разрешения и оформление"));
+        // 5. Permissions & About
+        content.addView(UiComponents.makeSectionTitle(ctx, p, "Разрешения и о приложении"));
         LinearLayout sysBox = UiComponents.makeSurfaceSection(ctx, p);
 
         permListBox = new LinearLayout(ctx);
@@ -265,28 +442,136 @@ public final class ModulesTabView {
         gLp.topMargin = ThemeTokens.dp(ctx, 10);
         sysBox.addView(grantRootBtn, gLp);
 
-        sysBox.addView(UiComponents.makeHairlineDivider(ctx, p));
-        UiComponents.SegmentedBar themeBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"Тёмная тема", "Светлая тема"}, prefs.isDarkTheme() ? 0 : 1, idx -> {
-            boolean wantDark = (idx == 0);
-            if (wantDark != prefs.isDarkTheme()) {
-                prefs.setDarkTheme(wantDark);
-                if (themeCallback != null) themeCallback.onThemeChanged();
-            }
-        });
-        sysBox.addView(themeBar.root);
-
         TextView about = new TextView(ctx);
-        about.setText("Extreme Manager 2.0.0 · com.mtkai.nativeui · Без рекламы и сторонних SDK");
+        about.setText("Extreme Manager 2.1.0 · com.mtkai.nativeui · Без рекламы и сторонних SDK");
         about.setTextColor(p.textMuted);
         about.setTextSize(11f);
         about.setTypeface(Typeface.MONOSPACE);
-        about.setPadding(0, ThemeTokens.dp(ctx, 10), 0, 0);
+        about.setPadding(0, ThemeTokens.dp(ctx, 12), 0, 0);
         sysBox.addView(about);
 
         content.addView(sysBox);
         rootScroll.addView(content);
         refreshPermissions();
+    }
+
+    private View buildThemeRow(ThemeCatalog.ThemeSpec spec, boolean active) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(ThemeTokens.dp(ctx, 50));
+        int hp = ThemeTokens.dp(ctx, 10);
+        int vp = ThemeTokens.dp(ctx, 8);
+        row.setPadding(hp, vp, hp, vp);
+        row.setBackground(UiComponents.makeBorderedDrawable(
+                ctx,
+                active ? p.accentMuted : p.surfaceElevated,
+                active ? p.accent : p.border,
+                p.style.controlRadiusDp
+        ));
+
+        // 3 color swatches (bg, surface, accent)
+        LinearLayout swatches = new LinearLayout(ctx);
+        swatches.setOrientation(LinearLayout.HORIZONTAL);
+        swatches.setGravity(Gravity.CENTER_VERTICAL);
+        addSwatch(swatches, spec.bg, spec.border);
+        addSwatch(swatches, spec.surface, spec.border);
+        addSwatch(swatches, spec.accent, spec.border);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        swLp.rightMargin = ThemeTokens.dp(ctx, 10);
+        row.addView(swatches, swLp);
+
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(ctx);
+        title.setText(spec.displayName);
+        title.setTextColor(p.textPrimary);
+        title.setTextSize(13f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(title);
+
+        TextView sub = new TextView(ctx);
+        sub.setText(spec.subtitle);
+        sub.setTextColor(p.textSecondary);
+        sub.setTextSize(11f);
+        col.addView(sub);
+        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(ctx);
+        badge.setText(active ? "АКТИВНА" : (spec.isDark ? "ТЁМН" : "СВЕТ"));
+        badge.setTextColor(active ? p.accent : p.textMuted);
+        badge.setTextSize(10f);
+        badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        row.addView(badge);
+
+        row.setOnClickListener(v -> {
+            if (!spec.id.equals(prefs.getThemeId())) {
+                prefs.setThemeId(spec.id);
+                reloadIsland();
+                CoreForegroundService.syncService(ctx);
+                if (themeCallback != null) themeCallback.onThemeChanged();
+            }
+        });
+        return row;
+    }
+
+    private void addSwatch(LinearLayout container, int fillColor, int borderColor) {
+        View dot = new View(ctx);
+        int sz = ThemeTokens.dp(ctx, 14);
+        dot.setBackground(UiComponents.makeBorderedDrawable(ctx, fillColor, borderColor, 4f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
+        lp.rightMargin = ThemeTokens.dp(ctx, 3);
+        container.addView(dot, lp);
+    }
+
+    private void openBlockedNotifDialog() {
+        executor.execute(() -> {
+            PackageManager pm = ctx.getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN, null);
+            main.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> resolved = pm.queryIntentActivities(main, 0);
+            List<LauncherFilter.AppEntry> entries = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (ResolveInfo ri : resolved) {
+                if (ri.activityInfo == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (pkg.equals(ctx.getPackageName()) || !seen.add(pkg)) continue;
+                String lbl = ri.loadLabel(pm) != null ? ri.loadLabel(pm).toString() : pkg;
+                entries.add(new LauncherFilter.AppEntry(pkg, lbl));
+            }
+            List<LauncherFilter.AppEntry> sorted = LauncherFilter.filterAndSort(entries, "");
+            Set<String> blocked = prefs.getIslandBlockedNotifPackages();
+
+            String[] labels = new String[sorted.size()];
+            boolean[] checked = new boolean[sorted.size()];
+            for (int i = 0; i < sorted.size(); i++) {
+                LauncherFilter.AppEntry e = sorted.get(i);
+                labels[i] = e.label + " (" + e.packageName + ")";
+                checked[i] = blocked.contains(e.packageName);
+            }
+
+            rootScroll.post(() -> {
+                new AlertDialog.Builder(ctx)
+                        .setTitle("Скрыть уведомления на SmartIsland")
+                        .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                        .setPositiveButton("Сохранить", (d, w) -> {
+                            Set<String> next = new HashSet<>();
+                            for (int i = 0; i < sorted.size(); i++) {
+                                if (checked[i]) next.add(sorted.get(i).packageName);
+                            }
+                            prefs.setIslandBlockedNotifPackages(next);
+                            refreshPermissions();
+                            Toast.makeText(ctx, "Фильтр сохранён: скрыто " + next.size(), Toast.LENGTH_SHORT).show();
+                        })
+                        .setNeutralButton("Сбросить", (d, w) -> {
+                            prefs.setIslandBlockedNotifPackages(new HashSet<>());
+                            refreshPermissions();
+                        })
+                        .setNegativeButton("Отмена", null)
+                        .show();
+            });
+        });
     }
 
     private interface BoolConsumer {
@@ -343,7 +628,7 @@ public final class ModulesTabView {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setMinimumHeight(ThemeTokens.dp(ctx, 44));
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView tv = new TextView(ctx);
         tv.setText(label);

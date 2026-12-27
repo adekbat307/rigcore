@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -18,6 +19,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -220,6 +222,7 @@ public final class OverlayHudController {
                     return true;
                 }
                 case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
                     savePositionForCurrentOrientation(lp.x, lp.y);
                     return true;
                 default:
@@ -255,13 +258,18 @@ public final class OverlayHudController {
     }
 
     private void applyVisualSettingsLocked() {
+        ThemeTokens.Palette pal = ThemeTokens.Palette.forPrefs(prefs);
         int alpha = Math.round(prefs.getHudAlphaPct() * 255f / 100f);
-        int bgColor = (alpha << 24) | (HUD_BG_RGB & 0x00FFFFFF);
+        int baseRgb = pal.isDark ? (pal.surface & 0x00FFFFFF) : HUD_BG_RGB;
+        int bgColor = (alpha << 24) | baseRgb;
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setStroke(ThemeTokens.dp(ctx, 1), HUD_BORDER);
-        bg.setCornerRadius(ThemeTokens.dpF(ctx, 8f));
+        bg.setStroke(ThemeTokens.dp(ctx, 1), pal.isDark ? pal.border : HUD_BORDER);
+        bg.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.controlRadiusDp));
         root.setBackground(bg);
+        if (sparklineView != null) {
+            sparklineView.setPaletteColors(pal.ok, pal.warn, pal.danger, pal.border);
+        }
 
         float primarySp = prefs.getHudTextSizeIdx() == 0 ? 11f : (prefs.getHudTextSizeIdx() == 2 ? 15f : 13f);
         primaryLine.setTextSize(primarySp);
@@ -328,7 +336,10 @@ public final class OverlayHudController {
                 prefs.isHudMetricCpuFreq(),
                 prefs.isHudMetricGpuFreq(),
                 prefs.isHudMetricRefreshHz(),
-                prefs.isHudMetricRam()
+                prefs.isHudMetricRam(),
+                prefs.isHudMetricCpuLoad(),
+                prefs.isHudMetricGpuLoad(),
+                prefs.isHudMetricChargeMa()
         );
     }
 
@@ -354,9 +365,20 @@ public final class OverlayHudController {
     }
 
     private int[] clampToDisplay(int x, int y, int vw, int vh) {
-        DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+        int screenW;
+        int screenH;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+            WindowMetrics metrics = wm.getCurrentWindowMetrics();
+            Rect bounds = metrics.getBounds();
+            screenW = bounds.width();
+            screenH = bounds.height();
+        } else {
+            DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            screenW = dm.widthPixels;
+            screenH = dm.heightPixels;
+        }
         int topSafe = isLandscape() ? ThemeTokens.dp(ctx, 8) : ThemeTokens.dp(ctx, 36);
-        return HudLayoutMath.clampPosition(x, y, vw, vh, dm.widthPixels, dm.heightPixels, topSafe);
+        return HudLayoutMath.clampPosition(x, y, vw, vh, screenW, screenH, topSafe);
     }
 
     private boolean isLandscape() {
@@ -368,6 +390,9 @@ public final class OverlayHudController {
         private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
+        private int okColor = COLOR_OK;
+        private int warnColor = COLOR_WARN;
+        private int dangerColor = COLOR_DANGER;
 
         FpsSparklineView(Context context, HudLayoutMath.FpsRingBuffer buffer) {
             super(context);
@@ -378,6 +403,14 @@ public final class OverlayHudController {
             linePaint.setStrokeWidth(ThemeTokens.dpF(context, 1.5f));
             linePaint.setStrokeCap(Paint.Cap.ROUND);
             linePaint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        void setPaletteColors(int ok, int warn, int danger, int grid) {
+            this.okColor = ok;
+            this.warnColor = warn;
+            this.dangerColor = danger;
+            this.gridPaint.setColor(grid);
+            invalidate();
         }
 
         @Override
@@ -404,7 +437,7 @@ public final class OverlayHudController {
             maxFps = Math.max(60, ((maxFps + 29) / 30) * 30);
 
             int last = samples[samples.length - 1];
-            linePaint.setColor(last < 30 ? COLOR_DANGER : (last < 50 ? COLOR_WARN : COLOR_OK));
+            linePaint.setColor(last < 30 ? dangerColor : (last < 50 ? warnColor : okColor));
 
             path.reset();
             float stepX = (float) w / (float) (samples.length - 1);

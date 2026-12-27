@@ -33,6 +33,8 @@ public final class AntiSlopAuditTest {
     public static void testAllUiModulesExistAndHaveNoSlopColorsOrEmojis() throws Exception {
         String[] requiredFiles = {
                 "java/com/mtkai/nativeui/core/PermissionHelper.java",
+                "java/com/mtkai/nativeui/core/ThemeCatalog.java",
+                "java/com/mtkai/nativeui/hardware/ThermalStressEngine.java",
                 "java/com/mtkai/nativeui/ui/UiComponents.java",
                 "java/com/mtkai/nativeui/ui/DashboardTabView.java",
                 "java/com/mtkai/nativeui/ui/HardwareTabView.java",
@@ -72,10 +74,11 @@ public final class AntiSlopAuditTest {
                 Files.readAllBytes(APP_MAIN.resolve("AndroidManifest.xml")), StandardCharsets.UTF_8
         );
         assertTrue(manifest.contains("package=\"com.mtkai.nativeui\""));
-        assertTrue(manifest.contains("android:versionCode=\"200\""));
-        assertTrue(manifest.contains("android:versionName=\"2.0.0\""));
+        assertTrue(manifest.contains("android:versionCode=\"210\""));
+        assertTrue(manifest.contains("android:versionName=\"2.1.0\""));
         assertTrue(manifest.contains("MinimalLauncherActivity"));
         assertTrue(manifest.contains("android:enabled=\"false\""));
+        assertTrue(com.mtkai.nativeui.core.ThemeCatalog.allThemes().size() == 6);
 
         String themeTokens = new String(
                 Files.readAllBytes(APP_MAIN.resolve("java/com/mtkai/nativeui/core/ThemeTokens.java")),

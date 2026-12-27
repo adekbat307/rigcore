@@ -20,6 +20,9 @@ public final class HudLayoutMath {
         public final boolean gpuFreq;
         public final boolean refreshHz;
         public final boolean ramAvail;
+        public final boolean cpuLoad;
+        public final boolean gpuLoad;
+        public final boolean chargeMa;
 
         public HudMetricMask(
                 boolean fps,
@@ -30,6 +33,21 @@ public final class HudLayoutMath {
                 boolean gpuFreq,
                 boolean refreshHz,
                 boolean ramAvail) {
+            this(fps, batteryTemp, cpuTemp, watts, cpuFreq, gpuFreq, refreshHz, ramAvail, false, false, false);
+        }
+
+        public HudMetricMask(
+                boolean fps,
+                boolean batteryTemp,
+                boolean cpuTemp,
+                boolean watts,
+                boolean cpuFreq,
+                boolean gpuFreq,
+                boolean refreshHz,
+                boolean ramAvail,
+                boolean cpuLoad,
+                boolean gpuLoad,
+                boolean chargeMa) {
             this.fps = fps;
             this.batteryTemp = batteryTemp;
             this.cpuTemp = cpuTemp;
@@ -38,6 +56,9 @@ public final class HudLayoutMath {
             this.gpuFreq = gpuFreq;
             this.refreshHz = refreshHz;
             this.ramAvail = ramAvail;
+            this.cpuLoad = cpuLoad;
+            this.gpuLoad = gpuLoad;
+            this.chargeMa = chargeMa;
         }
     }
 
@@ -78,11 +99,20 @@ public final class HudLayoutMath {
         if (mask.watts && Math.abs(snap.battery.watts) > 0.05f) {
             parts.add(String.format(Locale.US, "%+.1fW", snap.battery.watts));
         }
+        if (mask.chargeMa && Math.abs(snap.battery.currentMa) >= 5) {
+            parts.add(String.format(Locale.US, "%+dmA", snap.battery.currentMa));
+        }
         if (mask.cpuFreq && snap.cpuPeakMhz > 0) {
             parts.add(snap.cpuPeakMhz + "MHz");
         }
+        if (mask.cpuLoad && snap.cpuLoadPct > 0) {
+            parts.add("CPU " + snap.cpuLoadPct + "%");
+        }
         if (mask.gpuFreq && snap.gpuFreqMhz > 0) {
             parts.add("GPU " + snap.gpuFreqMhz + "MHz");
+        }
+        if (mask.gpuLoad && snap.gpuLoadPct > 0) {
+            parts.add("GPU " + snap.gpuLoadPct + "%");
         }
         if (mask.refreshHz && snap.refreshRateHz > 0) {
             parts.add(snap.refreshRateHz + "Hz");
@@ -130,11 +160,20 @@ public final class HudLayoutMath {
         if (mask.watts && Math.abs(snap.battery.watts) > 0.05f) {
             parts.add(String.format(Locale.US, "%+.1fW", snap.battery.watts));
         }
+        if (mask.chargeMa && Math.abs(snap.battery.currentMa) >= 5) {
+            parts.add(String.format(Locale.US, "%+dmA", snap.battery.currentMa));
+        }
         if (mask.cpuFreq && snap.cpuPeakMhz > 0) {
             parts.add("CPU " + snap.cpuPeakMhz + "MHz");
         }
+        if (mask.cpuLoad && snap.cpuLoadPct > 0) {
+            parts.add("CPU " + snap.cpuLoadPct + "%");
+        }
         if (mask.gpuFreq && snap.gpuFreqMhz > 0) {
             parts.add("GPU " + snap.gpuFreqMhz + "MHz");
+        }
+        if (mask.gpuLoad && snap.gpuLoadPct > 0) {
+            parts.add("GPU " + snap.gpuLoadPct + "%");
         }
         if (mask.refreshHz && snap.refreshRateHz > 0) {
             parts.add(snap.refreshRateHz + "Hz");

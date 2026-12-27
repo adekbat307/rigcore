@@ -32,12 +32,9 @@ public final class GameDrawerController {
         void onClearRam();
     }
 
-    private static final int BG_SURFACE = 0xF215181C;
-    private static final int BG_ELEVATED = 0xFF1D2127;
-    private static final int BORDER = 0xFF262B33;
-    private static final int TEXT_PRIMARY = 0xFFECEFF2;
-    private static final int TEXT_SECONDARY = 0xFF8B949E;
-    private static final int ACCENT = 0xFFE09638;
+    private ThemeTokens.Palette currentPalette() {
+        return ThemeTokens.Palette.forPrefs(prefs);
+    }
 
     private final Context ctx;
     private final AppPrefs prefs;
@@ -198,15 +195,16 @@ public final class GameDrawerController {
     }
 
     private LinearLayout buildDrawerView() {
+        ThemeTokens.Palette pal = currentPalette();
         LinearLayout panel = new LinearLayout(ctx);
         panel.setOrientation(LinearLayout.VERTICAL);
-        int pad = ThemeTokens.dp(ctx, 14);
+        int pad = ThemeTokens.dp(ctx, pal.style.sectionPaddingDp);
         panel.setPadding(pad, pad, pad, pad);
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(BG_SURFACE);
-        bg.setStroke(ThemeTokens.dp(ctx, 1), BORDER);
-        bg.setCornerRadius(ThemeTokens.dpF(ctx, 12f));
+        bg.setColor((0xF2 << 24) | (pal.surface & 0x00FFFFFF));
+        bg.setStroke(ThemeTokens.dp(ctx, 1), pal.border);
+        bg.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.cardRadiusDp));
         panel.setBackground(bg);
 
         panel.setOnTouchListener((v, ev) -> {
@@ -222,62 +220,62 @@ public final class GameDrawerController {
         header.setGravity(Gravity.CENTER_VERTICAL);
         gameTitleView = new TextView(ctx);
         gameTitleView.setText(currentProfile != null ? currentProfile.label : "Game Space");
-        gameTitleView.setTextColor(TEXT_PRIMARY);
+        gameTitleView.setTextColor(pal.textPrimary);
         gameTitleView.setTextSize(14f);
         gameTitleView.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(gameTitleView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView closeBtn = makeChip("Закрыть", v -> closeDrawerLocked());
+        TextView closeBtn = makeChip(pal, "Закрыть", v -> closeDrawerLocked());
         header.addView(closeBtn);
         panel.addView(header);
 
         hyperStatusView = new TextView(ctx);
         hyperStatusView.setText(hyperCoolPaused ? "HyperCool на паузе (вернётся после игры)" : "Игровая сессия активна");
-        hyperStatusView.setTextColor(ACCENT);
+        hyperStatusView.setTextColor(pal.accent);
         hyperStatusView.setTextSize(11f);
         hyperStatusView.setPadding(0, ThemeTokens.dp(ctx, 4), 0, ThemeTokens.dp(ctx, 8));
         panel.addView(hyperStatusView);
 
         statsView = new TextView(ctx);
         statsView.setTypeface(Typeface.MONOSPACE);
-        statsView.setTextColor(TEXT_PRIMARY);
+        statsView.setTextColor(pal.textPrimary);
         statsView.setTextSize(11f);
         statsView.setText("— FPS · —°C");
         statsView.setPadding(0, 0, 0, ThemeTokens.dp(ctx, 10));
         panel.addView(statsView);
 
-        panel.addView(makeSectionHeader("ПРОФИЛЬ CPU"));
+        panel.addView(makeSectionHeader(pal, "ПРОФИЛЬ CPU"));
         LinearLayout profRow = makeRow();
-        profRow.addView(makeChip("Эконом", v -> actions.onSelectProfile(CpuParser.PRESET_ECONOMY)));
-        profRow.addView(makeChip("Баланс", v -> actions.onSelectProfile(CpuParser.PRESET_BALANCE)));
-        profRow.addView(makeChip("Макс", v -> actions.onSelectProfile(CpuParser.PRESET_MAX)));
+        profRow.addView(makeChip(pal, "Эконом", v -> actions.onSelectProfile(CpuParser.PRESET_ECONOMY)));
+        profRow.addView(makeChip(pal, "Баланс", v -> actions.onSelectProfile(CpuParser.PRESET_BALANCE)));
+        profRow.addView(makeChip(pal, "Макс", v -> actions.onSelectProfile(CpuParser.PRESET_MAX)));
         panel.addView(profRow);
 
-        panel.addView(makeSectionHeader("ЧАСТОТА ЭКРАНА"));
+        panel.addView(makeSectionHeader(pal, "ЧАСТОТА ЭКРАНА"));
         LinearLayout hzRow = makeRow();
-        hzRow.addView(makeChip("60 Гц", v -> actions.onSelectRefreshHz(60)));
-        hzRow.addView(makeChip("90 Гц", v -> actions.onSelectRefreshHz(90)));
-        hzRow.addView(makeChip("120 Гц", v -> actions.onSelectRefreshHz(120)));
+        hzRow.addView(makeChip(pal, "60 Гц", v -> actions.onSelectRefreshHz(60)));
+        hzRow.addView(makeChip(pal, "90 Гц", v -> actions.onSelectRefreshHz(90)));
+        hzRow.addView(makeChip(pal, "120 Гц", v -> actions.onSelectRefreshHz(120)));
         panel.addView(hzRow);
 
-        panel.addView(makeSectionHeader("БЫСТРЫЕ ДЕЙСТВИЯ"));
+        panel.addView(makeSectionHeader(pal, "БЫСТРЫЕ ДЕЙСТВИЯ"));
         LinearLayout actRow1 = makeRow();
-        actRow1.addView(makeChip("HUD Вкл/Выкл", v -> actions.onToggleHud()));
-        actRow1.addView(makeChip("Сквозной HUD", v -> actions.onToggleHudPassthrough()));
+        actRow1.addView(makeChip(pal, "HUD Вкл/Выкл", v -> actions.onToggleHud()));
+        actRow1.addView(makeChip(pal, "Сквозной HUD", v -> actions.onToggleHudPassthrough()));
         panel.addView(actRow1);
 
         LinearLayout actRow2 = makeRow();
-        actRow2.addView(makeChip("Обход зарядки", v -> actions.onToggleBypassCharging()));
-        actRow2.addView(makeChip("Очистить RAM", v -> actions.onClearRam()));
+        actRow2.addView(makeChip(pal, "Обход зарядки", v -> actions.onToggleBypassCharging()));
+        actRow2.addView(makeChip(pal, "Очистить RAM", v -> actions.onClearRam()));
         panel.addView(actRow2);
 
         return panel;
     }
 
-    private TextView makeSectionHeader(String title) {
+    private TextView makeSectionHeader(ThemeTokens.Palette pal, String title) {
         TextView tv = new TextView(ctx);
         tv.setText(title);
-        tv.setTextColor(TEXT_SECONDARY);
+        tv.setTextColor(pal.textSecondary);
         tv.setTextSize(10f);
         tv.setLetterSpacing(0.08f);
         tv.setPadding(0, ThemeTokens.dp(ctx, 6), 0, ThemeTokens.dp(ctx, 4));
@@ -291,20 +289,20 @@ public final class GameDrawerController {
         return row;
     }
 
-    private TextView makeChip(String text, View.OnClickListener listener) {
+    private TextView makeChip(ThemeTokens.Palette pal, String text, View.OnClickListener listener) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
-        tv.setTextColor(TEXT_PRIMARY);
+        tv.setTextColor(pal.textPrimary);
         tv.setTextSize(11f);
-        tv.setMinHeight(ThemeTokens.dp(ctx, 36));
+        tv.setMinHeight(ThemeTokens.dp(ctx, 44));
         tv.setGravity(Gravity.CENTER);
         int hp = ThemeTokens.dp(ctx, 10);
-        int vp = ThemeTokens.dp(ctx, 6);
+        int vp = ThemeTokens.dp(ctx, 8);
         tv.setPadding(hp, vp, hp, vp);
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(BG_ELEVATED);
-        gd.setStroke(ThemeTokens.dp(ctx, 1), BORDER);
-        gd.setCornerRadius(ThemeTokens.dpF(ctx, 8f));
+        gd.setColor(pal.surfaceElevated);
+        gd.setStroke(ThemeTokens.dp(ctx, 1), pal.border);
+        gd.setCornerRadius(ThemeTokens.dpF(ctx, pal.style.controlRadiusDp));
         tv.setBackground(gd);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);

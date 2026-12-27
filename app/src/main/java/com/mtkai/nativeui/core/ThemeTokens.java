@@ -17,7 +17,10 @@ public final class ThemeTokens {
     }
 
     public static final class Palette {
+        public final String themeId;
+        public final String displayName;
         public final boolean isDark;
+        public final ThemeCatalog.SurfaceStyle style;
         public final int bg;
         public final int surface;
         public final int surfaceElevated;
@@ -27,81 +30,46 @@ public final class ThemeTokens {
         public final int textMuted;
         public final int accent;
         public final int accentMuted;
+        public final int accentOnText;
         public final int ok;
         public final int warn;
         public final int danger;
 
-        private Palette(
-                boolean isDark,
-                int bg,
-                int surface,
-                int surfaceElevated,
-                int border,
-                int textPrimary,
-                int textSecondary,
-                int textMuted,
-                int accent,
-                int accentMuted,
-                int ok,
-                int warn,
-                int danger) {
-            this.isDark = isDark;
-            this.bg = bg;
-            this.surface = surface;
-            this.surfaceElevated = surfaceElevated;
-            this.border = border;
-            this.textPrimary = textPrimary;
-            this.textSecondary = textSecondary;
-            this.textMuted = textMuted;
-            this.accent = accent;
-            this.accentMuted = accentMuted;
-            this.ok = ok;
-            this.warn = warn;
-            this.danger = danger;
+        private Palette(ThemeCatalog.ThemeSpec spec, ThemeCatalog.SurfaceStyle style) {
+            this.themeId = spec.id;
+            this.displayName = spec.displayName;
+            this.isDark = spec.isDark;
+            this.style = style != null ? style : ThemeCatalog.SurfaceStyle.INSTRUMENT;
+            this.bg = spec.bg;
+            this.surface = spec.surface;
+            this.surfaceElevated = spec.surfaceElevated;
+            this.border = spec.border;
+            this.textPrimary = spec.textPrimary;
+            this.textSecondary = spec.textSecondary;
+            this.textMuted = spec.textMuted;
+            this.accent = spec.accent;
+            this.accentMuted = spec.accentMuted;
+            this.accentOnText = spec.accentOnText;
+            this.ok = spec.ok;
+            this.warn = spec.warn;
+            this.danger = spec.danger;
         }
 
-        private static final Palette DARK = new Palette(
-                true,
-                0xFF0E1012,
-                0xFF15181C,
-                0xFF1D2127,
-                0xFF262B33,
-                0xFFECEFF2,
-                0xFF8B949E,
-                0xFF5C646E,
-                0xFFE09638,
-                0xFF241C12,
-                0xFF4EA879,
-                0xFFE09638,
-                0xFFD9534F
-        );
-
-        private static final Palette LIGHT = new Palette(
-                false,
-                0xFFF4F3EE,
-                0xFFFFFFFF,
-                0xFFEAE8E1,
-                0xFFD8D5CC,
-                0xFF141618,
-                0xFF5A6068,
-                0xFF8A9098,
-                0xFFC2761B,
-                0xFFF5E9D8,
-                0xFF2F855A,
-                0xFFC2761B,
-                0xFFC53030
-        );
-
         public static Palette dark() {
-            return DARK;
+            return new Palette(ThemeCatalog.OBSIDIAN_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT);
         }
 
         public static Palette light() {
-            return LIGHT;
+            return new Palette(ThemeCatalog.PAPER_AMBER, ThemeCatalog.SurfaceStyle.INSTRUMENT);
         }
 
         public static Palette forPrefs(AppPrefs prefs) {
-            return (prefs == null || prefs.isDarkTheme()) ? DARK : LIGHT;
+            if (prefs == null) {
+                return dark();
+            }
+            ThemeCatalog.ThemeSpec spec = ThemeCatalog.byId(prefs.getThemeId());
+            ThemeCatalog.SurfaceStyle st = ThemeCatalog.SurfaceStyle.fromId(prefs.getSurfaceStyle());
+            return new Palette(spec, st);
         }
     }
 
@@ -117,8 +85,8 @@ public final class ThemeTokens {
     public static void applyEdgeToEdge(Activity activity, View root) {
         Window window = activity.getWindow();
         AppPrefs prefs = new AppPrefs(activity);
-        boolean isDark = prefs.isDarkTheme();
-        boolean lightIcons = !isDark;
+        Palette palette = Palette.forPrefs(prefs);
+        boolean lightIcons = !palette.isDark;
 
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);

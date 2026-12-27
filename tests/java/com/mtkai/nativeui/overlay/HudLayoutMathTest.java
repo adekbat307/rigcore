@@ -47,6 +47,20 @@ public final class HudLayoutMathTest {
         assertTrue(line2.contains("SoC 64°C"));
         assertTrue(line2.contains("-4.6W"));
         assertTrue(line2.contains("120Hz"));
+
+        HudLayoutMath.HudMetricMask extendedMask = new HudLayoutMath.HudMetricMask(
+                true, true, false, false, false, false, false, false,
+                true, true, true
+        );
+        String compactExt = HudLayoutMath.formatCompactLine(snap, extendedMask);
+        assertTrue(compactExt.contains("CPU 45%"));
+        assertTrue(compactExt.contains("GPU 62%"));
+        assertTrue(compactExt.contains("-1200mA"));
+
+        String detailExt = HudLayoutMath.formatDetailLine(snap, extendedMask);
+        assertTrue(detailExt.contains("CPU 45%"));
+        assertTrue(detailExt.contains("GPU 62%"));
+        assertTrue(detailExt.contains("-1200mA"));
     }
 
     public static void testFpsRingBufferHandlesWrapAroundAndStats() {

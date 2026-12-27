@@ -445,7 +445,7 @@ public final class CoreForegroundService extends Service {
 
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_dashboard)
-                .setContentTitle("Extreme Manager 2.0")
+                .setContentTitle("Extreme Manager 2.1")
                 .setContentText(subtitle)
                 .setOngoing(true)
                 .setContentIntent(openPi)
@@ -468,7 +468,7 @@ public final class CoreForegroundService extends Service {
     private void applyRefreshRateHz(int hz) {
         if (!shell.isRootAvailable() || hz < 30 || hz > 144) return;
         shell.exec(
-                "settings put system peak_refresh_rate " + hz + "; settings put system min_refresh_rate " + hz,
+                "settings put system peak_refresh_rate " + hz + ".0; settings put system min_refresh_rate " + hz + ".0; settings put system user_refresh_rate " + hz,
                 2000L
         );
     }

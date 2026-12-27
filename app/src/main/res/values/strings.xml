@@ -1,20 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Extreme Manager 2</string>
-    <string name="stub_subtitle">Каркас приложения готов. Основной интерфейс подключается в следующем этапе.</string>
-
-    <string name="accessibility_service_label">Extreme Manager 2: Игровое пространство</string>
-    <string name="accessibility_service_description">Отслеживает смену активного приложения для автоматического включения игровых профилей и панели GameSpace. Содержимое экрана не читается.</string>
-
-    <string name="notification_listener_label">Extreme Manager 2: SmartIsland</string>
-
-    <string name="fgs_channel_name">Системная служба</string>
-    <string name="fgs_channel_desc">Поддерживает телеметрию, HUD-оверлей, SmartIsland и GameSpace</string>
-    <string name="fgs_notification_title">Extreme Manager 2 активен</string>
-    <string name="fgs_notification_text">Мониторинг и оверлеи работают в фоне</string>
-
-    <string name="nav_dashboard">Сводка</string>
-    <string name="nav_cpu">Железо</string>
-    <string name="nav_games">Игры</string>
-    <string name="nav_modules">Модули</string>
+    <string name="app_name">Extreme Manager</string>
+    <string name="launcher_name">Extreme Minimal</string>
+    <string name="accessibility_service_label">Extreme Manager (Игры и SmartIsland)</string>
+    <string name="accessibility_service_description">Определяет активные игры для Game Space, отслеживает системный DynamicIslandWindow (HyperOS) и отображает SmartIsland вокруг выреза камеры без чтения текста экрана.</string>
+    <string name="notification_listener_label">Extreme Manager (Уведомления и медиа)</string>
+    <string name="core_service_subtype">Оверлей FPS/температуры и управление профилями Game Space</string>
 </resources>

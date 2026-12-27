@@ -256,10 +256,10 @@ public final class GameSessionManagerTest {
         assertTrue(bypassEvents.contains("bypass:false"));
     }
 
-    public static void testGameProfileStoreJsonRoundTrip() {
+    public static void testGameProfileStoreJsonRoundTrip() throws Exception {
         GameModels.GameProfile p1 = new GameModels.GameProfile(
                 "com.miHoYo.GenshinImpact",
-                "Genshin \"Impact\"",
+                "Genshin\t\"Impact\"",
                 GameModels.PerfPreset.CUSTOM,
                 GameModels.GpuMode.CEILING_OPP,
                 18,
@@ -285,10 +285,11 @@ public final class GameSessionManagerTest {
         );
 
         String json = GameProfileStore.serialize(Arrays.asList(p1, p2));
+        assertFalse(json.contains("\t"));
         List<GameModels.GameProfile> restored = GameProfileStore.deserialize(json);
         assertEquals(2, restored.size());
         assertEquals("com.miHoYo.GenshinImpact", restored.get(0).packageName);
-        assertEquals("Genshin \"Impact\"", restored.get(0).label);
+        assertEquals("Genshin\t\"Impact\"", restored.get(0).label);
         assertEquals(GameModels.PerfPreset.CUSTOM, restored.get(0).perfPreset);
         assertEquals(GameModels.GpuMode.CEILING_OPP, restored.get(0).gpuMode);
         assertEquals(18, restored.get(0).customGpuOpp);
@@ -300,5 +301,15 @@ public final class GameSessionManagerTest {
         assertFalse(restored.get(1).pauseHyperCool);
         assertTrue(GameProfileStore.deserialize("broken json").isEmpty());
         assertEquals("[]", GameProfileStore.serialize(Collections.emptyList()));
+
+        File dir = Files.createTempDirectory("em2_gp_store").toFile();
+        File storeFile = new File(dir, "profiles.json");
+        GameProfileStore store = new GameProfileStore(storeFile);
+        store.save(p1);
+        assertEquals(1, store.loadAll().size());
+        assertEquals("Genshin\t\"Impact\"", store.loadAll().get(0).label);
+        assertFalse(new File(dir, "profiles.json.tmp").exists());
+        storeFile.delete();
+        dir.delete();
     }
 }

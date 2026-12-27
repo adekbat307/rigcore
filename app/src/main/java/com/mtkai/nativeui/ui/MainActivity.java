@@ -11,12 +11,15 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.mtkai.nativeui.R;
 import com.mtkai.nativeui.core.AppPrefs;
 import com.mtkai.nativeui.core.CoreForegroundService;
 import com.mtkai.nativeui.core.RootShell;
+import com.mtkai.nativeui.core.ThemeCatalog;
 import com.mtkai.nativeui.core.ThemeTokens;
+import com.mtkai.nativeui.gamespace.ExtremeAccessibilityService;
 import com.mtkai.nativeui.gamespace.HyperCoolBridge;
 import com.mtkai.nativeui.hardware.HardwareModels;
 import com.mtkai.nativeui.hardware.TelemetryReader;
@@ -55,6 +58,9 @@ public final class MainActivity extends Activity {
                 mainHandler.post(() -> {
                     if (dashboardTab != null) {
                         dashboardTab.updateTelemetry(snap);
+                    }
+                    if (hardwareTab != null) {
+                        hardwareTab.updateTelemetry(snap);
                     }
                     updateRootPill(snap != null && snap.rootBacked);
                 });
@@ -154,6 +160,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacks(liveTick);
+        if (hardwareTab != null) {
+            hardwareTab.cleanup();
+        }
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -177,7 +186,7 @@ public final class MainActivity extends Activity {
         titleCol.addView(title);
 
         TextView ver = new TextView(this);
-        ver.setText("2.0 · INSTRUMENT SUITE");
+        ver.setText("2.1 · " + palette.displayName);
         ver.setTextColor(palette.textMuted);
         ver.setTextSize(10f);
         ver.setTypeface(Typeface.MONOSPACE);
@@ -193,12 +202,12 @@ public final class MainActivity extends Activity {
         int rpH = ThemeTokens.dp(this, 10);
         int rpV = ThemeTokens.dp(this, 5);
         rootPill.setPadding(rpH, rpV, rpH, rpV);
-        rootPill.setBackground(UiComponents.makeBorderedDrawable(this, palette.surface, palette.border, 6f));
+        rootPill.setBackground(UiComponents.makeBorderedDrawable(this, palette.surface, palette.border, palette.style.controlRadiusDp));
         bar.addView(rootPill);
 
         ImageView themeBtn = new ImageView(this);
         themeBtn.setImageResource(R.drawable.ic_theme);
-        themeBtn.setColorFilter(palette.textSecondary);
+        themeBtn.setColorFilter(palette.accent);
         int size = ThemeTokens.dp(this, 44);
         int pad = ThemeTokens.dp(this, 10);
         themeBtn.setPadding(pad, pad, pad, pad);
@@ -206,7 +215,14 @@ public final class MainActivity extends Activity {
         tlp.leftMargin = ThemeTokens.dp(this, 6);
         themeBtn.setLayoutParams(tlp);
         themeBtn.setOnClickListener(v -> {
-            prefs.setDarkTheme(!prefs.isDarkTheme());
+            ThemeCatalog.ThemeSpec next = ThemeCatalog.nextAfter(prefs.getThemeId());
+            prefs.setThemeId(next.id);
+            ExtremeAccessibilityService acc = ExtremeAccessibilityService.getInstance();
+            if (acc != null) {
+                acc.reloadIslandSettings();
+            }
+            CoreForegroundService.syncService(this);
+            Toast.makeText(this, "Тема: " + next.displayName, Toast.LENGTH_SHORT).show();
             recreate();
         });
         bar.addView(themeBtn);
@@ -286,7 +302,7 @@ public final class MainActivity extends Activity {
                 this,
                 rootOk ? palette.surface : palette.accentMuted,
                 rootOk ? palette.ok : palette.warn,
-                6f
+                palette.style.controlRadiusDp
         ));
     }
 }

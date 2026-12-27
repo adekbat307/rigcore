@@ -130,10 +130,12 @@ public final class MinimalLauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (prefs.isDarkTheme() != palette.isDark) {
+        if (!prefs.getThemeId().equals(palette.themeId)
+                || !prefs.getSurfaceStyle().equals(palette.style.name())) {
             recreate();
             return;
         }
+        applyClockSize();
         applyBackdrop();
         telemetryLine.setVisibility(prefs.isLauncherShowTelemetry() ? View.VISIBLE : View.GONE);
         loadInstalledApps();
@@ -178,7 +180,7 @@ public final class MinimalLauncherActivity extends Activity {
 
         clockView = new TextView(this);
         clockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        clockView.setTextSize(46f);
+        applyClockSize();
         clockView.setTextColor(palette.textPrimary);
         homeContainer.addView(clockView);
 
@@ -240,7 +242,7 @@ public final class MinimalLauncherActivity extends Activity {
         GradientDrawable searchBg = new GradientDrawable();
         searchBg.setColor(palette.surface);
         searchBg.setStroke(ThemeTokens.dp(this, 1), palette.border);
-        searchBg.setCornerRadius(ThemeTokens.dpF(this, 8f));
+        searchBg.setCornerRadius(ThemeTokens.dpF(this, palette.style.controlRadiusDp));
         searchInput.setBackground(searchBg);
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -267,6 +269,13 @@ public final class MinimalLauncherActivity extends Activity {
 
         rootFrame.addView(homeContainer);
         rootFrame.addView(drawerContainer);
+    }
+
+    private void applyClockSize() {
+        if (clockView == null) return;
+        int idx = prefs.getLauncherClockSizeIdx();
+        float sp = idx == 0 ? 38f : (idx == 2 ? 58f : 48f);
+        clockView.setTextSize(sp);
     }
 
     private void applyBackdrop() {
@@ -476,7 +485,7 @@ public final class MinimalLauncherActivity extends Activity {
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(palette.surface);
         gd.setStroke(ThemeTokens.dp(this, 1), palette.border);
-        gd.setCornerRadius(ThemeTokens.dpF(this, 8f));
+        gd.setCornerRadius(ThemeTokens.dpF(this, palette.style.controlRadiusDp));
         tv.setBackground(gd);
         tv.setOnClickListener(listener);
         return tv;

@@ -16,8 +16,8 @@ CACHE_DIR="/data/user/0/com.agy/files/.cache/extreme-manager-2-build"
 KEYSTORE="$CACHE_DIR/debug.keystore"
 WORK_DIR="$CACHE_DIR/work"
 DIST_DIR="$PROJECT_DIR/dist"
-DIST_APK="$DIST_DIR/ExtremeManager-2.0.0.apk"
-DOC_COPY_APK="/storage/emulated/0/Documents/ExtremeManager-2.0.0.apk"
+DIST_APK="$DIST_DIR/ExtremeManager-2.1.0.apk"
+DOC_COPY_APK="/storage/emulated/0/Documents/ExtremeManager-2.1.0.apk"
 
 if [ ! -f "$ANDROID_JAR" ]; then
     echo "ERROR: ANDROID_JAR not found at $ANDROID_JAR" >&2
@@ -37,8 +37,8 @@ aapt2 link \
     --java "$WORK_DIR/gen" \
     --min-sdk-version 28 \
     --target-sdk-version 35 \
-    --version-code 200 \
-    --version-name "2.0.0" \
+    --version-code 210 \
+    --version-name "2.1.0" \
     -o "$WORK_DIR/base.apk" \
     "$WORK_DIR/res.zip"
 
@@ -114,7 +114,12 @@ apksigner sign \
     "$WORK_DIR/aligned.apk"
 
 apksigner verify --verbose "$DIST_APK"
+APK_BYTES=$(wc -c < "$DIST_APK")
+if [ "$APK_BYTES" -ge 5242880 ]; then
+    echo "ERROR: APK size $APK_BYTES bytes exceeds 5 MB limit!" >&2
+    exit 1
+fi
 cp -f "$DIST_APK" "$DOC_COPY_APK"
 
 ls -lh "$DIST_APK" "$DOC_COPY_APK"
-echo "Build complete: $DIST_APK"
+echo "Build complete: $DIST_APK ($APK_BYTES bytes)"
