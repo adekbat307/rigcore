@@ -16,6 +16,7 @@ import android.widget.Toast;
 import io.github.adekbat307.rigcore.R;
 import io.github.adekbat307.rigcore.core.AppPrefs;
 import io.github.adekbat307.rigcore.core.CoreForegroundService;
+import io.github.adekbat307.rigcore.core.ReferenceCatalog;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeCatalog;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
@@ -51,6 +52,7 @@ public final class MainActivity extends Activity {
     private HardwareTabView hardwareTab;
     private GameSpaceTabView gameSpaceTab;
     private ModulesTabView modulesTab;
+    private ManualTabView manualTab;
 
     private int currentTab = 0;
     private volatile ThermalControlEngine.ThermalProfile sessionThermalProfile = ThermalControlEngine.ThermalProfile.STOCK;
@@ -66,7 +68,9 @@ public final class MainActivity extends Activity {
                                 snap.battery.batteryTempC,
                                 snap.battery.cpuPeakTempC,
                                 sessionThermalProfile,
-                                prefs.isThermalSafetyGuardEnabled())) {
+                                prefs.isThermalSafetyGuardEnabled(),
+                                prefs.getThermalSafetyBatteryLimitC(),
+                                ThermalControlEngine.SAFETY_CPU_MAX_C)) {
                     ThermalControlEngine.applyProfile(RootShell.getInstance(), ThermalControlEngine.ThermalProfile.STOCK);
                     sessionThermalProfile = ThermalControlEngine.ThermalProfile.STOCK;
                     safetyTriggered = true;
@@ -165,14 +169,31 @@ public final class MainActivity extends Activity {
                 }
             }
         });
-        hardwareTab = new HardwareTabView(this, prefs, palette, executor, prof -> sessionThermalProfile = prof);
+        hardwareTab = new HardwareTabView(this, prefs, palette, executor, new HardwareTabView.ThermalProfileCallback() {
+            @Override
+            public void onThermalProfileApplied(ThermalControlEngine.ThermalProfile prof) {
+                if (prof != null) {
+                    sessionThermalProfile = prof;
+                }
+            }
+
+            @Override
+            public void onOpenExperimentalManual() {
+                if (manualTab != null) {
+                    manualTab.openCategory(ReferenceCatalog.DocCategory.EXPERIMENTAL);
+                }
+                selectTab(4);
+            }
+        });
         gameSpaceTab = new GameSpaceTabView(this, prefs, palette, executor);
         modulesTab = new ModulesTabView(this, prefs, palette, executor, this::recreate);
+        manualTab = new ManualTabView(this, prefs, palette);
 
         contentHost.addView(dashboardTab.getView());
         contentHost.addView(hardwareTab.getView());
         contentHost.addView(gameSpaceTab.getView());
         contentHost.addView(modulesTab.getView());
+        contentHost.addView(manualTab.getView());
 
         setContentView(root);
         ThemeTokens.applyEdgeToEdge(this, root);
@@ -283,24 +304,24 @@ public final class MainActivity extends Activity {
         nav.setBackgroundColor(palette.surface);
         nav.setMinimumHeight(ThemeTokens.dp(this, 60));
 
-        String[] titles = {"Обзор", "Железо", "Игры", "Модули"};
-        int[] icons = {R.drawable.ic_dashboard, R.drawable.ic_cpu, R.drawable.ic_gamepad, R.drawable.ic_modules};
-        navItems = new LinearLayout[4];
-        navIcons = new ImageView[4];
-        navLabels = new TextView[4];
-        navAccentBars = new View[4];
+        String[] titles = {"Обзор", "Железо", "Игры", "Модули", "Справка"};
+        int[] icons = {R.drawable.ic_dashboard, R.drawable.ic_cpu, R.drawable.ic_gamepad, R.drawable.ic_modules, R.drawable.ic_manual};
+        navItems = new LinearLayout[5];
+        navIcons = new ImageView[5];
+        navLabels = new TextView[5];
+        navAccentBars = new View[5];
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             final int idx = i;
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
             tab.setMinimumHeight(ThemeTokens.dp(this, 56));
-            tab.setPadding(ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 6));
+            tab.setPadding(ThemeTokens.dp(this, 2), ThemeTokens.dp(this, 4), ThemeTokens.dp(this, 2), ThemeTokens.dp(this, 6));
 
             View accentBar = new View(this);
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                    ThemeTokens.dp(this, 26), ThemeTokens.dp(this, 2));
+                    ThemeTokens.dp(this, 24), ThemeTokens.dp(this, 2));
             barLp.gravity = Gravity.CENTER_HORIZONTAL;
             barLp.bottomMargin = ThemeTokens.dp(this, 5);
             tab.addView(accentBar, barLp);
@@ -314,7 +335,7 @@ public final class MainActivity extends Activity {
 
             TextView lbl = new TextView(this);
             lbl.setText(titles[i]);
-            lbl.setTextSize(10.5f);
+            lbl.setTextSize(10f);
             lbl.setGravity(Gravity.CENTER);
             lbl.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             lbl.setSingleLine(true);
@@ -335,13 +356,14 @@ public final class MainActivity extends Activity {
     }
 
     private void selectTab(int index) {
-        currentTab = Math.max(0, Math.min(3, index));
+        currentTab = Math.max(0, Math.min(4, index));
         dashboardTab.getView().setVisibility(currentTab == 0 ? View.VISIBLE : View.GONE);
         hardwareTab.getView().setVisibility(currentTab == 1 ? View.VISIBLE : View.GONE);
         gameSpaceTab.getView().setVisibility(currentTab == 2 ? View.VISIBLE : View.GONE);
         modulesTab.getView().setVisibility(currentTab == 3 ? View.VISIBLE : View.GONE);
+        manualTab.getView().setVisibility(currentTab == 4 ? View.VISIBLE : View.GONE);
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             boolean active = (i == currentTab);
             int color = active ? palette.accent : palette.textSecondary;
             navIcons[i].setColorFilter(color);
@@ -356,7 +378,7 @@ public final class MainActivity extends Activity {
             hardwareTab.reloadActiveSubTab();
         } else if (currentTab == 2) {
             gameSpaceTab.reloadGames();
-        } else {
+        } else if (currentTab == 3) {
             modulesTab.refreshPermissions();
         }
     }

@@ -36,6 +36,8 @@ public final class AppPrefs {
     private static final String KEY_ACTIVE_ISLAND_TEMPLATE = "island_active_template_id";
     private static final String KEY_DASHBOARD_GAUGE_MODE = "ui_dashboard_gauge_mode";
     private static final String KEY_THERMAL_SAFETY_GUARD = "thermal_safety_guard";
+    private static final String KEY_THERMAL_SAFETY_BAT_MAX_C = "thermal_safety_bat_max_c";
+    private static final String KEY_MANUAL_DETAIL_MODE = "manual_detail_mode";
     private static final String KEY_ISLAND_VISUAL_STYLE = "island_visual_style";
     private static final String KEY_ISLAND_ANIM_STYLE = "island_anim_style";
     private static final String KEY_ISLAND_TEXT_SIZE_IDX = "island_text_size_idx";
@@ -230,11 +232,45 @@ public final class AppPrefs {
     }
 
     public boolean isThermalSafetyGuardEnabled() {
-        return prefs.getBoolean(KEY_THERMAL_SAFETY_GUARD, true);
+        return getThermalSafetyBatteryLimitC() > 0;
     }
 
     public void setThermalSafetyGuardEnabled(boolean enabled) {
-        prefs.edit().putBoolean(KEY_THERMAL_SAFETY_GUARD, enabled).apply();
+        setThermalSafetyBatteryLimitC(enabled ? 50 : 0);
+    }
+
+    /**
+     * Battery temperature limit in Celsius for software thermal auto-fallback.
+     * 0 = disabled (default; kernel hardware trip ~119C always remains active).
+     */
+    public int getThermalSafetyBatteryLimitC() {
+        if (prefs.contains(KEY_THERMAL_SAFETY_BAT_MAX_C)) {
+            int val = prefs.getInt(KEY_THERMAL_SAFETY_BAT_MAX_C, 0);
+            if (val == 47 || val == 50 || val == 54) {
+                return val;
+            }
+            return 0;
+        }
+        return 0;
+    }
+
+    public void setThermalSafetyBatteryLimitC(int limitC) {
+        int norm = (limitC == 47 || limitC == 50 || limitC == 54) ? limitC : 0;
+        prefs.edit()
+                .putInt(KEY_THERMAL_SAFETY_BAT_MAX_C, norm)
+                .putBoolean(KEY_THERMAL_SAFETY_GUARD, norm > 0)
+                .apply();
+    }
+
+    /**
+     * Reference manual display detail mode: 0 = Simple, 1 = Technical, 2 = Both (default).
+     */
+    public int getManualDetailMode() {
+        return clamp(prefs.getInt(KEY_MANUAL_DETAIL_MODE, 2), 0, 2);
+    }
+
+    public void setManualDetailMode(int mode) {
+        prefs.edit().putInt(KEY_MANUAL_DETAIL_MODE, clamp(mode, 0, 2)).apply();
     }
 
     public String getIslandAnimStyle() {

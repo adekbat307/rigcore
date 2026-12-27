@@ -188,10 +188,32 @@ public final class ThermalControlEngine {
             float cpuTempC,
             ThermalProfile activeProfile,
             boolean safetyGuardEnabled) {
+        return shouldTriggerSafetyFallback(
+                batteryTempC,
+                cpuTempC,
+                activeProfile,
+                safetyGuardEnabled,
+                SAFETY_BATTERY_MAX_C,
+                SAFETY_CPU_MAX_C
+        );
+    }
+
+    public static boolean shouldTriggerSafetyFallback(
+            float batteryTempC,
+            float cpuTempC,
+            ThermalProfile activeProfile,
+            boolean safetyGuardEnabled,
+            float batteryLimitC,
+            float cpuLimitC) {
         if (!safetyGuardEnabled || activeProfile == null || activeProfile == ThermalProfile.STOCK) {
             return false;
         }
-        return batteryTempC >= SAFETY_BATTERY_MAX_C || cpuTempC >= SAFETY_CPU_MAX_C;
+        if (batteryLimitC <= 0f) {
+            return false;
+        }
+        boolean batTrip = batteryTempC >= batteryLimitC;
+        boolean cpuTrip = cpuLimitC > 0f && cpuTempC >= cpuLimitC;
+        return batTrip || cpuTrip;
     }
 
     public static ThermalState readState(ShellExecutor shell) {

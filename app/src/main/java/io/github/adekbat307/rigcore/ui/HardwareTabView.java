@@ -16,6 +16,7 @@ import io.github.adekbat307.rigcore.core.AppPrefs;
 import io.github.adekbat307.rigcore.core.RootShell;
 import io.github.adekbat307.rigcore.core.ThemeTokens;
 import io.github.adekbat307.rigcore.hardware.CpuRepository;
+import io.github.adekbat307.rigcore.hardware.ExperimentalTweaksEngine;
 import io.github.adekbat307.rigcore.hardware.GpuRepository;
 import io.github.adekbat307.rigcore.hardware.HardwareModels;
 import io.github.adekbat307.rigcore.hardware.SystemTweaksEngine;
@@ -31,6 +32,7 @@ public final class HardwareTabView {
 
     public interface ThermalProfileCallback {
         void onThermalProfileApplied(ThermalControlEngine.ThermalProfile profile);
+        void onOpenExperimentalManual();
     }
 
     private static final int STRESS_DURATION_SEC = 30;
@@ -47,7 +49,7 @@ public final class HardwareTabView {
 
     private final LinearLayout root;
     private final LinearLayout subContainer;
-    private int activeSubTab = 0; // 0=CPU, 1=GPU, 2=ZRAM, 3=Термо, 4=Система
+    private int activeSubTab = 0; // 0=CPU, 1=GPU, 2=ZRAM, 3=Термо, 4=Ядро, 5=Лаб
 
     private volatile HardwareModels.TelemetrySnapshot latestSnapshot;
     private ThermalStressEngine.StressSession activeStressSession;
@@ -55,6 +57,9 @@ public final class HardwareTabView {
     private TextView stressActionBtn;
     private TextView thermoPowerView;
     private boolean bindingBypassSwitch = false;
+    private boolean sessionThermalHalOverride = false;
+    private boolean sessionFixedPerfMode = false;
+    private boolean sessionDisableHwOverlays = false;
 
     public HardwareTabView(
             Context ctx,
@@ -80,7 +85,7 @@ public final class HardwareTabView {
         int pad = ThemeTokens.dp(ctx, 16);
         headerPad.setPadding(pad, ThemeTokens.dp(ctx, 8), pad, ThemeTokens.dp(ctx, 8));
         UiComponents.SegmentedBar subBar = new UiComponents.SegmentedBar(
-                ctx, p, new String[]{"CPU", "GPU", "ZRAM", "Термо", "Ядро"}, 0, idx -> {
+                ctx, p, new String[]{"CPU", "GPU", "ZRAM", "Термо", "Ядро", "Лаб"}, 0, idx -> {
             activeSubTab = idx;
             reloadActiveSubTab();
         });
@@ -144,8 +149,10 @@ public final class HardwareTabView {
             loadZramTab();
         } else if (tab == 3) {
             loadThermalTab();
-        } else {
+        } else if (tab == 4) {
             loadKernelTweaksTab();
+        } else {
+            loadExperimentalTab();
         }
     }
 
@@ -631,14 +638,40 @@ public final class HardwareTabView {
 
                 tcBox.addView(UiComponents.makeHairlineDivider(ctx, p));
 
-                UiComponents.SwitchRow guardRow = UiComponents.makeSwitchRow(
-                        ctx, p,
-                        "Автозащита от перегрева",
-                        "Вернёт Сток при АКБ ≥ 47°C или CPU ≥ 96°C (аппаратный отсекатель ядра 119°C всегда активен)",
-                        prefs.isThermalSafetyGuardEnabled()
-                );
-                guardRow.toggle.setOnCheckedChangeListener((b, checked) -> prefs.setThermalSafetyGuardEnabled(checked));
-                tcBox.addView(guardRow.root);
+                TextView guardTitle = new TextView(ctx);
+                guardTitle.setText("Автозащита от перегрева (порог АКБ)");
+                guardTitle.setTextColor(p.textPrimary);
+                guardTitle.setTextSize(13f);
+                guardTitle.setTypeface(ThemeTokens.uiFont(ctx, p, true));
+                tcBox.addView(guardTitle);
+
+                final TextView guardDesc = new TextView(ctx);
+                guardDesc.setTextColor(p.textSecondary);
+                guardDesc.setTextSize(11f);
+                guardDesc.setTypeface(ThemeTokens.uiFont(ctx, p, false));
+                guardDesc.setPadding(0, ThemeTokens.dp(ctx, 2), 0, ThemeTokens.dp(ctx, 8));
+                int curLimit = prefs.getThermalSafetyBatteryLimitC();
+                guardDesc.setText(formatGuardDescription(curLimit));
+                tcBox.addView(guardDesc);
+
+                int[] guardLimits = {0, 47, 50, 54};
+                int guardIdx = 0;
+                for (int i = 0; i < guardLimits.length; i++) {
+                    if (guardLimits[i] == curLimit) {
+                        guardIdx = i;
+                        break;
+                    }
+                }
+                UiComponents.SegmentedBar guardBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"Выкл", "47°C", "50°C", "54°C"}, guardIdx, idx -> {
+                    int chosen = guardLimits[idx];
+                    prefs.setThermalSafetyBatteryLimitC(chosen);
+                    guardDesc.setText(formatGuardDescription(chosen));
+                    Toast.makeText(ctx,
+                            chosen == 0 ? "Автозащита выключена" : ("Автозащита: возврат в Сток при АКБ >= " + chosen + "°C"),
+                            Toast.LENGTH_SHORT).show();
+                });
+                tcBox.addView(guardBar.root);
 
                 subContainer.addView(tcBox);
 
@@ -986,5 +1019,473 @@ public final class HardwareTabView {
                 subContainer.addView(netBox);
             });
         });
+    }
+
+    private String formatGuardDescription(int batLimitC) {
+        if (batLimitC <= 0) {
+            return "Выключено — профиль держится постоянно (аппаратный отсекатель ядра ~119°C всегда активен)";
+        }
+        return "Вернёт Сток при АКБ >= " + batLimitC + "°C или CPU >= 96°C (аппаратный отсекатель 119°C всегда активен)";
+    }
+
+    private void loadExperimentalTab() {
+        executor.execute(() -> {
+            ExperimentalTweaksEngine.ExperimentalState st = ExperimentalTweaksEngine.readState(RootShell.getInstance());
+            root.post(() -> {
+                if (activeSubTab != 5) return;
+                subContainer.removeAllViews();
+
+                subContainer.addView(UiComponents.makeNoticeBanner(
+                        ctx, p,
+                        "[EXP] Экспериментальные функции ядра (только текущая сессия, сбрасываются после перезагрузки). Подробное описание — во вкладке «Справка».",
+                        true
+                ));
+
+                // Top actions row: Open manual + Reset all
+                LinearLayout topActions = new LinearLayout(ctx);
+                topActions.setOrientation(LinearLayout.HORIZONTAL);
+                int gap = ThemeTokens.dp(ctx, 8);
+
+                TextView docBtn = UiComponents.makeButton(ctx, p, "Справка [EXP]", false, v -> {
+                    if (thermalCallback != null) {
+                        thermalCallback.onOpenExperimentalManual();
+                    }
+                });
+                LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                dLp.rightMargin = gap;
+                topActions.addView(docBtn, dLp);
+
+                long lowestDvfsrc = st.dvfsrcAvailFreqsHz.isEmpty() ? 0L : st.dvfsrcAvailFreqsHz.get(0);
+                TextView resetBtn = UiComponents.makeButton(ctx, p, "Сбросить всё", true, v -> {
+                    executor.execute(() -> {
+                        ExperimentalTweaksEngine.ActionResult res = ExperimentalTweaksEngine.resetAllToStock(
+                                RootShell.getInstance(), st.blockDevPath, lowestDvfsrc);
+                        root.post(() -> {
+                            if (res.success) {
+                                sessionThermalHalOverride = false;
+                                sessionFixedPerfMode = false;
+                                sessionDisableHwOverlays = false;
+                            }
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                            reloadActiveSubTab();
+                        });
+                    });
+                });
+                topActions.addView(resetBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                subContainer.addView(topActions);
+
+                // 1. Scheduler: Uclamp + EAS
+                if (st.hasTopAppUclamp || st.hasEas) {
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Планировщик CPU и EAS"));
+                    LinearLayout schedBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                    if (st.hasTopAppUclamp) {
+                        addExpLabel(schedBox, "Top-App Uclamp Min (гарантированный буст активного окна): " + st.topAppUclampMinPct + "%");
+                        int[] uVals = {0, 15, 30, 50};
+                        int uIdx = 0;
+                        int bestDiff = Integer.MAX_VALUE;
+                        for (int i = 0; i < uVals.length; i++) {
+                            int d = Math.abs(st.topAppUclampMinPct - uVals[i]);
+                            if (d < bestDiff) {
+                                bestDiff = d;
+                                uIdx = i;
+                            }
+                        }
+                        UiComponents.SegmentedBar uBar = new UiComponents.SegmentedBar(
+                                ctx, p, new String[]{"0% Сток", "15%", "30%", "50%"}, uIdx, idx -> {
+                            int pct = uVals[idx];
+                            executor.execute(() -> {
+                                boolean ok = ExperimentalTweaksEngine.setTopAppUclampMin(RootShell.getInstance(), pct);
+                                root.post(() -> Toast.makeText(ctx,
+                                        ok ? "top-app uclamp.min = " + pct + "%" : "Ошибка записи uclamp",
+                                        Toast.LENGTH_SHORT).show());
+                            });
+                        });
+                        schedBox.addView(uBar.root);
+                        schedBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                        UiComponents.SwitchRow latRow = UiComponents.makeSwitchRow(
+                                ctx, p,
+                                "Top-App Latency Sensitive",
+                                "Приоритетное пробуждение потоков активной игры/приложения без задержки EAS",
+                                st.topAppLatencySensitive
+                        );
+                        latRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setTopAppLatencySensitive(RootShell.getInstance(), checked);
+                            root.post(() -> Toast.makeText(ctx,
+                                    ok ? ("latency_sensitive: " + (checked ? "ВКЛ" : "ВЫКЛ")) : "Узел недоступен",
+                                    Toast.LENGTH_SHORT).show());
+                        }));
+                        schedBox.addView(latRow.root);
+                    }
+
+                    if (st.hasEas) {
+                        if (st.hasTopAppUclamp) schedBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                        UiComponents.SwitchRow easRow = UiComponents.makeSwitchRow(
+                                ctx, p,
+                                "Energy Aware Scheduling (EAS)",
+                                "ВКЛ — экономия заряда по энергомодели; ВЫКЛ — быстрый переход на мощные ядра",
+                                st.easEnabled
+                        );
+                        easRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setEnergyAwareScheduling(RootShell.getInstance(), checked);
+                            root.post(() -> Toast.makeText(ctx,
+                                    ok ? ("EAS: " + (checked ? "ВКЛ (сток)" : "ВЫКЛ (макс. отклик)")) : "Ошибка записи EAS",
+                                    Toast.LENGTH_SHORT).show());
+                        }));
+                        schedBox.addView(easRow.root);
+                    }
+                    subContainer.addView(schedBox);
+                }
+
+                // 2. Linux VM: MGLRU, THP, Dirty ratios, VFS, Page-Cluster
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Память Linux VM и MGLRU"));
+                LinearLayout vmBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                if (st.hasMglru) {
+                    UiComponents.SwitchRow mglruRow = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "MGLRU (Multi-Generational LRU)",
+                            "Современный алгоритм Linux 6.1+ (/sys/kernel/mm/lru_gen/enabled = 7) против фризов ОЗУ",
+                            st.mglruEnabled
+                    );
+                    mglruRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setMglruEnabled(RootShell.getInstance(), checked);
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? ("MGLRU: " + (checked ? "ВКЛ (0x7)" : "ВЫКЛ (0x0)")) : "Ошибка записи MGLRU",
+                                Toast.LENGTH_SHORT).show());
+                    }));
+                    vmBox.addView(mglruRow.root);
+                    vmBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                }
+
+                if (st.hasThp) {
+                    addExpLabel(vmBox, "Transparent HugePages (THP): " + st.thpMode);
+                    String[] thpModes = {"never", "madvise", "always"};
+                    int thpIdx = "madvise".equals(st.thpMode) ? 1 : ("always".equals(st.thpMode) ? 2 : 0);
+                    UiComponents.SegmentedBar thpBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"never", "madvise", "always"}, thpIdx, idx -> {
+                        String m = thpModes[idx];
+                        executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setThpMode(RootShell.getInstance(), m);
+                            root.post(() -> Toast.makeText(ctx, ok ? "THP: " + m : "Ошибка записи THP", Toast.LENGTH_SHORT).show());
+                        });
+                    });
+                    vmBox.addView(thpBar.root);
+                    vmBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                }
+
+                addExpLabel(vmBox, "Буфер записи Dirty Ratio (текущ. " + st.dirtyRatio + "/" + st.dirtyBackgroundRatio + "%)");
+                int dirtyIdx = st.dirtyRatio <= 18 ? 0 : (st.dirtyRatio <= 30 ? 1 : 2);
+                int[][] dirtyPairs = {{15, 5}, {25, 10}, {40, 20}};
+                UiComponents.SegmentedBar dirtyBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"Плавн. 15/5", "Баланс 25/10", "Сток 40/20"}, dirtyIdx, idx -> {
+                    int d = dirtyPairs[idx][0];
+                    int bg = dirtyPairs[idx][1];
+                    executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setDirtyRatios(RootShell.getInstance(), d, bg);
+                        root.post(() -> Toast.makeText(ctx,
+                                ok ? ("Dirty Ratio: " + d + "% / bg " + bg + "%") : "Ошибка записи VM",
+                                Toast.LENGTH_SHORT).show());
+                    });
+                });
+                vmBox.addView(dirtyBar.root);
+
+                addExpLabel(vmBox, "VFS Cache Pressure (кэш файловой системы): " + st.vfsCachePressure);
+                int[] vfsVals = {50, 80, 100, 150};
+                int vfsIdx = 1;
+                int vDiff = Integer.MAX_VALUE;
+                for (int i = 0; i < vfsVals.length; i++) {
+                    int diff = Math.abs(st.vfsCachePressure - vfsVals[i]);
+                    if (diff < vDiff) {
+                        vDiff = diff;
+                        vfsIdx = i;
+                    }
+                }
+                UiComponents.SegmentedBar vfsBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"50", "80", "100", "150"}, vfsIdx, idx -> {
+                    int val = vfsVals[idx];
+                    executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setVfsCachePressure(RootShell.getInstance(), val);
+                        root.post(() -> Toast.makeText(ctx, ok ? "vfs_cache_pressure = " + val : "Ошибка записи", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                vmBox.addView(vfsBar.root);
+
+                addExpLabel(vmBox, "VM Page-Cluster (упреждение ZRAM, 0 = лучше для ZRAM): " + st.pageCluster);
+                int[] clVals = {0, 1, 3};
+                int clIdx = st.pageCluster == 1 ? 1 : (st.pageCluster >= 2 ? 2 : 0);
+                UiComponents.SegmentedBar clBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"0 (ZRAM)", "1", "3 (HDD)"}, clIdx, idx -> {
+                    int val = clVals[idx];
+                    executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setVmPageCluster(RootShell.getInstance(), val);
+                        root.post(() -> Toast.makeText(ctx, ok ? "vm.page-cluster = " + val : "Ошибка записи", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                vmBox.addView(clBar.root);
+                subContainer.addView(vmBox);
+
+                // 3. MediaTek Dimensity (GED / FPSGO / DVFSRC DRAM)
+                if (st.hasGedBoost || st.hasFpsgoBoostTa || st.hasDvfsrc) {
+                    subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "MediaTek Dimensity (GED / FPSGO / DRAM)"));
+                    LinearLayout mtkBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                    if (st.hasGedBoost) {
+                        addExpLabel(mtkBox, "GED GPU Boost Level (ускорение разгона Mali): " + st.gedGpuBoostLevel);
+                        int[] gVals = {-1, 50, 100};
+                        int gIdx = st.gedGpuBoostLevel >= 75 ? 2 : (st.gedGpuBoostLevel >= 20 ? 1 : 0);
+                        UiComponents.SegmentedBar gedBar = new UiComponents.SegmentedBar(
+                                ctx, p, new String[]{"Авто (-1)", "Средний (50)", "Макс (100)"}, gIdx, idx -> {
+                            int lvl = gVals[idx];
+                            executor.execute(() -> {
+                                boolean ok = ExperimentalTweaksEngine.setGedGpuBoostLevel(RootShell.getInstance(), lvl);
+                                root.post(() -> Toast.makeText(ctx, ok ? "GED gpu_boost_level = " + lvl : "Ошибка записи GED", Toast.LENGTH_SHORT).show());
+                            });
+                        });
+                        mtkBox.addView(gedBar.root);
+                        mtkBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                    }
+
+                    if (st.hasGedFrameBaseOpt) {
+                        UiComponents.SwitchRow fboRow = UiComponents.makeSwitchRow(
+                                ctx, p,
+                                "GED Frame-Base Optimize",
+                                "Покадровая оптимизация распределения времени GPU",
+                                st.gedFrameBaseOpt
+                        );
+                        fboRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setGedFrameBaseOptimize(RootShell.getInstance(), checked);
+                            root.post(() -> Toast.makeText(ctx, ok ? "frame_base_optimize: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                        }));
+                        mtkBox.addView(fboRow.root);
+                    }
+
+                    if (st.hasFpsgoBoostTa) {
+                        UiComponents.SwitchRow taRow = UiComponents.makeSwitchRow(
+                                ctx, p,
+                                "FPSGO Boost Top-App (boost_ta)",
+                                "Приоритет активному окну и отклику касаний в планировщике FPSGO",
+                                st.fpsgoBoostTa
+                        );
+                        taRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setFpsgoBoostTa(RootShell.getInstance(), checked);
+                            root.post(() -> Toast.makeText(ctx, ok ? "FPSGO boost_ta: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                        }));
+                        mtkBox.addView(taRow.root);
+                    }
+
+                    if (st.hasFpsgoBoostVip) {
+                        UiComponents.SwitchRow vipRow = UiComponents.makeSwitchRow(
+                                ctx, p,
+                                "FPSGO VIP Render Threads (boost_VIP)",
+                                "Выделенный VIP-приоритет главным потокам рендера игры",
+                                st.fpsgoBoostVip
+                        );
+                        vipRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setFpsgoBoostVip(RootShell.getInstance(), checked);
+                            root.post(() -> Toast.makeText(ctx, ok ? "FPSGO boost_VIP: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                        }));
+                        mtkBox.addView(vipRow.root);
+                    }
+
+                    if (st.hasFpsgoCeiling) {
+                        UiComponents.SwitchRow ceilRow = UiComponents.makeSwitchRow(
+                                ctx, p,
+                                "FPSGO Frequency Ceiling",
+                                "Ограничивать пики частот, когда целевой FPS стабильно достигнут (меньше нагрев)",
+                                st.fpsgoCeiling
+                        );
+                        ceilRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                            boolean ok = ExperimentalTweaksEngine.setFpsgoCeiling(RootShell.getInstance(), checked);
+                            root.post(() -> Toast.makeText(ctx, ok ? "FPSGO ceiling: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                        }));
+                        mtkBox.addView(ceilRow.root);
+                    }
+
+                    if (st.hasDvfsrc && !st.dvfsrcAvailFreqsHz.isEmpty()) {
+                        mtkBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                        long curMhz = Math.round(st.dvfsrcCurFreqHz / 1_000_000.0);
+                        long minMhz = Math.round(st.dvfsrcMinFreqHz / 1_000_000.0);
+                        addExpLabel(mtkBox, "DRAM / LPDDR5X (DVFSRC) · текущ. " + curMhz + " MHz · пол " + minMhz + " MHz");
+
+                        TextView dramBtn = UiComponents.makeButton(ctx, p, "Выбрать min частоту шины DRAM (" + minMhz + " MHz)", false, v -> {
+                            List<Long> freqs = st.dvfsrcAvailFreqsHz;
+                            String[] labels = new String[freqs.size()];
+                            for (int i = 0; i < freqs.size(); i++) {
+                                long m = Math.round(freqs.get(i) / 1_000_000.0);
+                                labels[i] = m + " MHz" + (i == 0 ? " (Авто / Сток)" : (i == freqs.size() - 1 ? " (Макс)" : ""));
+                            }
+                            new AlertDialog.Builder(ctx)
+                                    .setTitle("Min частота шины DRAM (MTK DVFSRC)")
+                                    .setItems(labels, (d, which) -> {
+                                        long chosenHz = freqs.get(which);
+                                        executor.execute(() -> {
+                                            boolean ok = ExperimentalTweaksEngine.setDvfsrcMinFreq(RootShell.getInstance(), chosenHz);
+                                            root.post(() -> {
+                                                Toast.makeText(ctx,
+                                                        ok ? ("DVFSRC min = " + Math.round(chosenHz / 1_000_000.0) + " MHz") : "Ошибка записи DVFSRC",
+                                                        Toast.LENGTH_SHORT).show();
+                                                reloadActiveSubTab();
+                                            });
+                                        });
+                                    })
+                                    .show();
+                        });
+                        mtkBox.addView(dramBtn);
+                    }
+                    subContainer.addView(mtkBox);
+                }
+
+                // 4. Network TCP & UFS Storage
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Сеть TCP и накопитель UFS"));
+                LinearLayout ioNetBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                addExpLabel(ioNetBox, "TCP Fast Open (TFO): " + st.tcpFastOpen);
+                UiComponents.SegmentedBar tfoBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"Выкл (0)", "Клиент+Серв (3)"}, st.tcpFastOpen > 0 ? 1 : 0, idx -> {
+                    int mode = idx == 1 ? 3 : 0;
+                    executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setTcpFastOpen(RootShell.getInstance(), mode);
+                        root.post(() -> Toast.makeText(ctx, ok ? "tcp_fastopen = " + mode : "Ошибка", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                ioNetBox.addView(tfoBar.root);
+
+                addExpLabel(ioNetBox, "TCP ECN (сигнал перегрузки без потерь): " + st.tcpEcn);
+                int ecnIdx = st.tcpEcn == 1 ? 2 : (st.tcpEcn == 2 ? 1 : 0);
+                int[] ecnModes = {0, 2, 1};
+                UiComponents.SegmentedBar ecnBar = new UiComponents.SegmentedBar(
+                        ctx, p, new String[]{"Выкл (0)", "Пассив (2)", "Актив (1)"}, ecnIdx, idx -> {
+                    int mode = ecnModes[idx];
+                    executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setTcpEcn(RootShell.getInstance(), mode);
+                        root.post(() -> Toast.makeText(ctx, ok ? "tcp_ecn = " + mode : "Ошибка", Toast.LENGTH_SHORT).show());
+                    });
+                });
+                ioNetBox.addView(ecnBar.root);
+
+                UiComponents.SwitchRow llRow = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "TCP Low Latency",
+                        "Приоритет минимальному пингу вместо буферизации пакетов",
+                        st.tcpLowLatency
+                );
+                llRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                    boolean ok = ExperimentalTweaksEngine.setTcpLowLatency(RootShell.getInstance(), checked);
+                    root.post(() -> Toast.makeText(ctx, ok ? "tcp_low_latency: " + (checked ? "ВКЛ" : "ВЫКЛ") : "Ошибка", Toast.LENGTH_SHORT).show());
+                }));
+                ioNetBox.addView(llRow.root);
+
+                if (!st.blockDevPath.isEmpty()) {
+                    ioNetBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+                    UiComponents.SwitchRow ioStatRow = UiComponents.makeSwitchRow(
+                            ctx, p,
+                            "Block I/O Stats (" + st.blockDevPath + ")",
+                            "ВЫКЛ убирает лишний подсчёт статистики диска на каждый запрос",
+                            st.blockIoStats
+                    );
+                    ioStatRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setBlockIoStats(RootShell.getInstance(), st.blockDevPath, checked);
+                        root.post(() -> Toast.makeText(ctx, ok ? "iostats: " + (checked ? "1" : "0") : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    ioNetBox.addView(ioStatRow.root);
+
+                    addExpLabel(ioNetBox, "Block NoMerges (слияние I/O запросов): " + st.blockNoMerges);
+                    int nmIdx = Math.max(0, Math.min(2, st.blockNoMerges));
+                    UiComponents.SegmentedBar nmBar = new UiComponents.SegmentedBar(
+                            ctx, p, new String[]{"0 Сток", "1 Прост.", "2 Выкл"}, nmIdx, idx -> executor.execute(() -> {
+                        boolean ok = ExperimentalTweaksEngine.setBlockNoMerges(RootShell.getInstance(), st.blockDevPath, idx);
+                        root.post(() -> Toast.makeText(ctx, ok ? "nomerges = " + idx : "Ошибка", Toast.LENGTH_SHORT).show());
+                    }));
+                    ioNetBox.addView(nmBar.root);
+                }
+
+                TextView trimBtn = UiComponents.makeButton(ctx, p, "Запустить UFS TRIM (sm fstrim)", false, v -> {
+                    v.setEnabled(false);
+                    Toast.makeText(ctx, "Выполнение sm fstrim...", Toast.LENGTH_SHORT).show();
+                    executor.execute(() -> {
+                        ExperimentalTweaksEngine.ActionResult res = ExperimentalTweaksEngine.runFstrim(RootShell.getInstance());
+                        root.post(() -> {
+                            v.setEnabled(true);
+                            Toast.makeText(ctx, res.message, Toast.LENGTH_LONG).show();
+                        });
+                    });
+                });
+                LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                trLp.topMargin = ThemeTokens.dp(ctx, 10);
+                ioNetBox.addView(trimBtn, trLp);
+                subContainer.addView(ioNetBox);
+
+                // 5. Android Framework & SurfaceFlinger (Runtime)
+                subContainer.addView(UiComponents.makeSectionTitle(ctx, p, "Android Framework и графика (Runtime)"));
+                LinearLayout fwBox = UiComponents.makeSurfaceSection(ctx, p);
+
+                UiComponents.SwitchRow thHalRow = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "Thermal HAL Override (статус 0)",
+                        "Скрывает статус нагрева от игр (cmd thermalservice override-status 0), чтобы они не резали FPS",
+                        sessionThermalHalOverride
+                );
+                thHalRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                    boolean ok = ExperimentalTweaksEngine.setThermalHalOverride(RootShell.getInstance(), checked);
+                    root.post(() -> {
+                        if (ok) sessionThermalHalOverride = checked;
+                        Toast.makeText(ctx,
+                                ok ? (checked ? "Thermal HAL = NONE (0)" : "Thermal HAL сброшен в Сток") : "Ошибка thermalservice",
+                                Toast.LENGTH_SHORT).show();
+                    });
+                }));
+                fwBox.addView(thHalRow.root);
+                fwBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                UiComponents.SwitchRow fpRow = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "Fixed Performance Mode",
+                        "Стабильные частоты для бенчмарков и замеров (cmd power set-fixed-performance-mode-enabled)",
+                        sessionFixedPerfMode
+                );
+                fpRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                    boolean ok = ExperimentalTweaksEngine.setFixedPerformanceMode(RootShell.getInstance(), checked);
+                    root.post(() -> {
+                        if (ok) sessionFixedPerfMode = checked;
+                        Toast.makeText(ctx,
+                                ok ? ("Fixed Performance: " + (checked ? "ВКЛ" : "ВЫКЛ")) : "Не поддерживается PowerHAL",
+                                Toast.LENGTH_SHORT).show();
+                    });
+                }));
+                fwBox.addView(fpRow.root);
+                fwBox.addView(UiComponents.makeHairlineDivider(ctx, p));
+
+                UiComponents.SwitchRow hwcRow = UiComponents.makeSwitchRow(
+                        ctx, p,
+                        "Отключить аппаратные оверлеи (HWC)",
+                        "Вся композиция через GPU (SurfaceFlinger 1008) — для отладки мерцаний, выше расход заряда",
+                        sessionDisableHwOverlays
+                );
+                hwcRow.toggle.setOnCheckedChangeListener((b, checked) -> executor.execute(() -> {
+                    boolean ok = ExperimentalTweaksEngine.setDisableHwOverlays(RootShell.getInstance(), checked);
+                    root.post(() -> {
+                        if (ok) sessionDisableHwOverlays = checked;
+                        Toast.makeText(ctx,
+                                ok ? (checked ? "HW Overlays отключены (только GPU)" : "HW Overlays включены (Сток)") : "Ошибка SurfaceFlinger",
+                                Toast.LENGTH_SHORT).show();
+                    });
+                }));
+                fwBox.addView(hwcRow.root);
+                subContainer.addView(fwBox);
+            });
+        });
+    }
+
+    private void addExpLabel(LinearLayout parent, String text) {
+        TextView tv = new TextView(ctx);
+        tv.setText(text);
+        tv.setTextColor(p.textSecondary);
+        tv.setTextSize(11f);
+        tv.setTypeface(ThemeTokens.monoFont(ctx, false));
+        tv.setPadding(0, ThemeTokens.dp(ctx, 8), 0, ThemeTokens.dp(ctx, 5));
+        parent.addView(tv);
     }
 }

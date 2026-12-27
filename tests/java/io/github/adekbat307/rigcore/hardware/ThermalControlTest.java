@@ -65,6 +65,19 @@ public final class ThermalControlTest {
                 49.0f, 99.0f, ThermalControlEngine.ThermalProfile.DISABLE_DAEMONS, false));
     }
 
+    public static void testSafetyFallbackRespectsCustomBatteryThresholdAndOffState() {
+        assertFalse(ThermalControlEngine.shouldTriggerSafetyFallback(
+                47.5f, 82.0f, ThermalControlEngine.ThermalProfile.NO_LIMITS, true, 50.0f, 96.0f));
+        assertTrue(ThermalControlEngine.shouldTriggerSafetyFallback(
+                50.1f, 82.0f, ThermalControlEngine.ThermalProfile.NO_LIMITS, true, 50.0f, 96.0f));
+        assertFalse(ThermalControlEngine.shouldTriggerSafetyFallback(
+                53.0f, 88.0f, ThermalControlEngine.ThermalProfile.NO_LIMITS, true, 54.0f, 96.0f));
+        assertTrue(ThermalControlEngine.shouldTriggerSafetyFallback(
+                54.0f, 88.0f, ThermalControlEngine.ThermalProfile.NO_LIMITS, true, 54.0f, 96.0f));
+        assertFalse(ThermalControlEngine.shouldTriggerSafetyFallback(
+                58.0f, 99.0f, ThermalControlEngine.ThermalProfile.NO_LIMITS, true, 0.0f, 96.0f));
+    }
+
     public static void testApplyProfilesIssuesExpectedRootCommands() {
         List<String> cmds = new ArrayList<>();
         ShellExecutor fake = new ShellExecutor() {

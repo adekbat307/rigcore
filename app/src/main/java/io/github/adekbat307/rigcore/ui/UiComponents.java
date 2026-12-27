@@ -195,14 +195,18 @@ public final class UiComponents {
             this.root.setBackground(makeStyledDrawable(ctx, p.surface, p.border, 1, p.style.segmentRadiusDp));
             this.buttons = new TextView[labels.length];
 
+            float textSp = labels.length >= 6 ? 10.5f : 11.5f;
+            int hPad = ThemeTokens.dp(ctx, labels.length >= 6 ? 2 : 4);
             for (int i = 0; i < labels.length; i++) {
                 final int idx = i;
                 TextView btn = new TextView(ctx);
                 btn.setText(labels[i]);
-                btn.setTextSize(11.5f);
+                btn.setTextSize(textSp);
                 btn.setTypeface(ThemeTokens.uiFont(ctx, p, true));
                 btn.setGravity(Gravity.CENTER);
                 btn.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+                btn.setSingleLine(true);
+                btn.setPadding(hPad, 0, hPad, 0);
                 btn.setMinHeight(ThemeTokens.dp(ctx, 44));
                 btn.setOnClickListener(v -> {
                     setSelected(idx);

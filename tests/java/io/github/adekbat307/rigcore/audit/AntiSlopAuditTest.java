@@ -42,7 +42,9 @@ public final class AntiSlopAuditTest {
         String[] requiredFiles = {
                 "java/io/github/adekbat307/rigcore/core/PermissionHelper.java",
                 "java/io/github/adekbat307/rigcore/core/PresetCatalog.java",
+                "java/io/github/adekbat307/rigcore/core/ReferenceCatalog.java",
                 "java/io/github/adekbat307/rigcore/core/ThemeCatalog.java",
+                "java/io/github/adekbat307/rigcore/hardware/ExperimentalTweaksEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/SystemTweaksEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalControlEngine.java",
                 "java/io/github/adekbat307/rigcore/hardware/ThermalStressEngine.java",
@@ -52,6 +54,7 @@ public final class AntiSlopAuditTest {
                 "java/io/github/adekbat307/rigcore/ui/HardwareTabView.java",
                 "java/io/github/adekbat307/rigcore/ui/GameSpaceTabView.java",
                 "java/io/github/adekbat307/rigcore/ui/ModulesTabView.java",
+                "java/io/github/adekbat307/rigcore/ui/ManualTabView.java",
                 "java/io/github/adekbat307/rigcore/ui/MainActivity.java"
         };
         for (String rel : requiredFiles) {
@@ -126,6 +129,8 @@ public final class AntiSlopAuditTest {
         assertTrue(mainAct.contains("HardwareTabView"));
         assertTrue(mainAct.contains("GameSpaceTabView"));
         assertTrue(mainAct.contains("ModulesTabView"));
+        assertTrue(mainAct.contains("ManualTabView"));
+        assertTrue(Files.exists(APP_MAIN.resolve("res/drawable/ic_manual.xml")));
 
         String launcherAct = new String(
                 Files.readAllBytes(APP_MAIN.resolve("java/io/github/adekbat307/rigcore/launcher/MinimalLauncherActivity.java")),
